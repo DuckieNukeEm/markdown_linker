@@ -1,10 +1,7 @@
 import re
 
-from backlinks.logging import logging
-from backlinks.io.markdown import read_markdown_doc, write_markdown_doc
-from backlinks.path.path import get_scan_relative_path
 from backlinks.lib import type_of_link
- 
+from backlinks.logging import logging
 
 # Constants
 
@@ -13,12 +10,10 @@ LINK_REGEX = r"\[([^\]]+)\]\(([^)]+)\)"
 MARKDOWN_HEADER_FINDERR = r"title:.*"
 BACKLINKS_REGEX = r"# Backlinks\n"
 # BACKLINKS_SECTION = r"# Backlinks\n(.*?)(?=\n# |\Z)"
-
 BACKLINKS_SECTION = BACKLINKS_REGEX + r"(.*?)(?=\n# |\Z)"
-
+BACKLINKS_HEADER = "\n" + BACKLINKS_REGEX + "\n\n"
 
 logging.getLogger(__name__)
-
 
 
 # ###
@@ -65,16 +60,16 @@ def find_links(content, link_regex=LINK_REGEX):
 def get_links(content: str, markdown_only: bool = True) -> tuple:
     """Extract markdown links from content
 
-    Args:
-        content (str): _description_
-        markdown_only (bool, optional): _description_. Defaults to True.
+        Args:
+            content (str): _description_
+            markdown_only (bool, optional): _description_. Defaults to True.
 
-    Returns:
-        tuple: returns a tuple of two list,
-                1 - all the links before backlings
-                2 - all the links after backlings (empty list if backlinks doesn't exists)
+        Returns:
+            tuple: returns a tuple of two list,
+                    1 - all the links before backlings
+                    2 - all the links after backlings (empty list if backlinks doesn't exists)
 
-
+    backlinks_section
     """
     if content == "":
         return find_links(""), find_links("")
@@ -86,7 +81,7 @@ def get_links(content: str, markdown_only: bool = True) -> tuple:
     else:
         regex_pattern = LINK_REGEX
 
-    if len(split_md) <= 1:
+    if len(split_md) < 1:
         return [], []
     elif len(split_md) == 1:
         return find_links(split_md[0], regex_pattern), find_links("")
@@ -94,6 +89,19 @@ def get_links(content: str, markdown_only: bool = True) -> tuple:
         return find_links(split_md[0], regex_pattern), find_links(
             split_md[1], regex_pattern
         )
+
+
+def add_backlinks_section(content: str, backlinks: dict) -> str:
+    """takes content and backlinks, and adds a new markdown backlinks portion"""
+    logging.debug("Creating backlinks")
+    content = split_on_backlinks_section(content)
+    backlinks_list = [f"- [{v}]({k})" for k, v in backlinks.items()]
+    backlinks_list.sort()
+
+    backlinks_section = BACKLINKS_HEADER + "\n".join(backlinks_list) + "\n"
+    content = content[0] + backlinks_section
+    return content
+
 
 _ = """
 # ###

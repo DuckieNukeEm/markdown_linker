@@ -55,7 +55,7 @@ class FileDictionary(CallableDict):
     def __init__(self, initial_data=None, call_on_get=False):
         if initial_data is None or not isinstance(initial_data, dict):
             initial_data = DOCUMENT_FIELDS.copy()
-        super().__init__(initial_data=initial_data, call_on_get=call_on_get)
+        super().__init__(mapping=initial_data, call_on_get=call_on_get)
         # self.MARKDOWN_HEADER_FINDERR = r"title:.*"
         self.document_type = "markdown"
         self.update_content = False
@@ -85,9 +85,9 @@ class FileDictionary(CallableDict):
             self["LINKS"] = LNK
             self["BACKLINKS"] = BACKLNK
             if len(BACKLNK) > 0:
-                self["BACKLINKS_PATH"] = BACKLNK.keys()
+                self["BACKLINKS_PATH"] = list(BACKLNK.keys())
             if len(LNK) > 0:
-                self["LINKS_PATH"] = LNK.keys()
+                self["LINKS_PATH"] = list(LNK.keys())
 
     def load_headers(self, *args, **kwargs) -> None:
         """Extract headers as a dictionary"""
@@ -99,13 +99,13 @@ class FileDictionary(CallableDict):
     def add_link(self, link: str):
         """adds a link to the dictionary"""
         if link not in self["LINKS"].keys():
-            self["LNKS"][link] = type_of_link(link)
+            self["LINKS"][link] = type_of_link(link)
             self.update_content = True
 
     def add_backlink(self, link: str):
         """adds a backlink to the dictionary"""
         if link not in self["BACKLINKS"].keys():
-            self["BACKLNKS"][link] = type_of_link(link)
+            self["BACKLINKS"][link] = type_of_link(link)
             self.update_content = True
 
     def delete_content(self):
@@ -125,7 +125,7 @@ class FileDictionary(CallableDict):
             content = f.read()
         return content
 
-    def _write_document(doc_filepath: str, content: str):
+    def _write_document(self, doc_filepath: str, content: str):
         """Function that writes a markdown file"""
         with open(doc_filepath, "w", encoding="utf-8") as f:
             f.write(content)
@@ -159,14 +159,16 @@ class FileDictionary(CallableDict):
             self.save_content(loaded_content)
             self.update_content = False
 
-        if self["ID"] == "":
+        if self["ID"] is None:
             self.generate_id()
 
-        for k, v in default_values.items():
-            self[k] = self.get(k, v)
+        if default_values:
+            for k, v in default_values.items():
+                self[k] = self.get(k, v)
 
-        for k, v in set_values.items():
-            self[k] = v
+        if set_values:
+            for k, v in set_values.items():
+                self[k] = v
 
     def save_file(self, path: Path = None, Raw: bool = False):
         """Populates the DocumentDictionary from a given dictionary
@@ -180,7 +182,7 @@ class FileDictionary(CallableDict):
                 self["CONTENT"], self["BACKLINKS"]
             )
 
-        self._write_document(self["CONTENT"], path if path else self["PATH"])
+        self._write_document(path if path else self["PATH"], self["CONTENT"])
 
 
 JSON_FIELDS = {"CROSSLINK": [], "ITEMS": {}}
@@ -195,7 +197,7 @@ class JsonDictionary:
     """
 
     FILE: Path = field(default=Path())
-    CROSSLINK: dict = field(default=JSON_FIELDS.copy())
+    CROSSLINK: dict = field(default_factory=lambda: JSON_FIELDS.copy())
 
     def load(self, file_path):
         """Load JSON data from a file."""

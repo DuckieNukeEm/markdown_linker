@@ -36,10 +36,10 @@ class BookDictionary:
     ROOT_PATH: Path
     DOCUMENT_COLLECTOR: FileDictionary
     STORAGE_ENGINE: JsonDictionary
-    JSON_PATH: Path = field(defauly=Path("./crosswalk.json"))
-    PAGES: dict[Path, Any] = field(default=dict)
-    SAVE_PATH: Path = field(defauly=Path())
-    CROSSLINK: dict = field(default={"CROSSLINK": []})
+    JSON_PATH: Path = field(default_factory=lambda: Path("./crosswalk.json"))
+    PAGES: dict[Path, Any] = field(default_factory=dict)
+    SAVE_PATH: Path = field(default_factory=Path)
+    CROSSLINK: dict = field(default_factory=lambda: {"CROSSLINK": []})
 
     def load(
         self,
@@ -49,8 +49,8 @@ class BookDictionary:
     ):
         """Loads the book structure by scanning the root path for markdown files"""
         if self.JSON_PATH.exists():
-            self.STORAGE_ENGINE(PATH=self.JSON_PATH)
-            self.STORAGE_ENGINE.load()
+            self.STORAGE_ENGINE.FILE = self.JSON_PATH
+            self.STORAGE_ENGINE.load(self.JSON_PATH)
 
         if self.PAGES:
             return None
@@ -61,12 +61,13 @@ class BookDictionary:
             # Further processing can be added here
             try:
                 DC = self.DOCUMENT_COLLECTOR.copy()
-                self.PAGES[md_file] = DC.load_document(
+                DC.load_document(
                     md_file,
                     self.PATH,
-                    default_value=default_value,
+                    default_values=default_value,
                     set_values=set_value,
                     store_content=store_content,
                 )
+                self.PAGES[md_file] = DC
             except Exception as e:
                 logging.error(f"Exception found: {e}")

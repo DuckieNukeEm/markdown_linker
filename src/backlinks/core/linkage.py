@@ -1,7 +1,7 @@
 from urllib.parse import urlparse
 
 from backlinks.collector.book import BookDictionary
-from backlinks.collector.document import DocumentDictionary
+from backlinks.collector.document import FileDictionary
 from backlinks.logging import logging
 
 # ###
@@ -13,8 +13,8 @@ from backlinks.logging import logging
 # Functions
 # ###
 def post_linkage(
-    source: DocumentDictionary,
-    target: DocumentDictionary,
+    source: FileDictionary,
+    target: FileDictionary,
     link_type: str,
     link_status: str = "invalid",
 ) -> dict:
@@ -43,8 +43,8 @@ def make_Crosslink(Book: BookDictionary):
     """
     Crosslinks_list = Book.STORAGE_ENGINE.CROSSLINK
 
-    for source_lnk, source_dic in BookDictionary.PAGES:
-        for lnk, lnk_type in source_dic["LINKS"].keys():
+    for source_lnk, source_dic in Book.PAGES.items():
+        for lnk, lnk_type in source_dic["LINKS"].items():
             if lnk_type == "URL":
                 Crosslinks_list.append(
                     post_linkage(
@@ -57,9 +57,9 @@ def make_Crosslink(Book: BookDictionary):
                 continue
 
             try:
-                if lnk in BookDictionary.PAGES.keys():
+                if lnk in Book.PAGES.keys():
 
-                    target_dic = BookDictionary.PAGES[lnk]
+                    target_dic = Book.PAGES[lnk]
                     logging.debug(f"The {lnk} does have a target file")
                     Crosslinks_list.append(
                         post_linkage(

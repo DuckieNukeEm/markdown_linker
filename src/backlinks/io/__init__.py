@@ -2,4 +2,4 @@
 __all__ = ["csv"]
 
 # defining the dope package
-from backlinks.io import csv
+from . import csv

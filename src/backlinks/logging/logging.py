@@ -1,7 +1,9 @@
 import logging
 
+getLogger = logging.getLogger
 
-def setup_logging(log_level, log_file=None):
+
+def setup_logging(log_level="INFO", log_file=None):
     """Setup logging configuration"""
     level_map = {
         "DEBUG": logging.DEBUG,

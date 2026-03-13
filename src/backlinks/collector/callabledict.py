@@ -90,9 +90,9 @@ class CallableDict(MutableMapping):
             # Non-internal attribute assignment maps to setting a key
             self[name] = value
 
-    def get(self, key, default_value) -> Any:
+    def get(self, key, default_value=None) -> Any:
         """function to replicate the dict.get"""
-        if self[key]:
+        if key in self._store and self._store[key] is not None:
             return self[key]
         else:
             return default_value

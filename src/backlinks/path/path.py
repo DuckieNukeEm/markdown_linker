@@ -1,5 +1,6 @@
-from logging import logging
 from pathlib import Path
+
+from backlinks.logging import logging
 
 logging.getLogger(__name__)
 
