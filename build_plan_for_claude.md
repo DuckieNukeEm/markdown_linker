@@ -36,10 +36,10 @@ I want the a sqllight database to contain the following three tables
     * source_id - varchar(32) - id of the markdown file (matches the id from md_tracker). This is the markdown file the contains a link (not in the backlinks section)
     * source_to_target_link - varchar(512) - the link to the the target markdown file, is relative based on ROOT_DIR.
     * target_id - varchar(32) - id of the markdown file, _if it exists!_  (matches the id from md_tracker)
-    * status - varchar(32) - if the source_to_target_link is valid (ie, it actually points to markdown file) then shows 'valid', if the link starts with 'http' then 'outside', else 'broken'
-    * is backlink - bool - indicates if the source_id link to target_id is, indeed, a backlink! Ie source points _back_ to target via the backlinks section
+    * status - varchar(32) - if the source_to_target_link is valid (ie, it actually points to markdown file) then shows 'Valid', look at utils.Check_if_exists for possible values.
+    * is_backlink - bool - indicates if the source_id link to target_id is, indeed, a backlink! Ie source points _back_ to target via the backlinks section
     * can_backlink - bool - indicator if the target_id has a link in the backlinks section of the markdown document that points back to the source_id and is valid and is_backlink is false.
-    * update_date - datetime - time the record was updated
+    * update_datetime - datetime - time the record was updated
 3. A third table called config. This tables contains the configurations of the systems.
     * key - text- the confiuration name
     * value - text - the value of the configuration
@@ -48,11 +48,13 @@ I want the a sqllight database to contain the following three tables
 I want another dataclass called page_db. It's purpose is to connect to the sqllight database via the class in sql (it's a wrapper for the sql class). it has the following functions. Note, the default setting will have autocommit off for anything that "writes" to the table.
 --1. create_id: given a list of relative paths and markdown id's, will generate the md5(id||file_path), this equation must match the one used by SQLight
 2. pull_backlinks: takes as input a list of id's (from creat_id), will then search through the linkable table and pull all the backlinks (is_backlink = Y and target_id = the id passed to it) it will join it with the md_tracker so the returned results will be a dictionary of dictionarys with in format of {id : { source md path (from md_link) : source md title (from md link)}}
-3. update_backlinks: ?????????????????
+3. update_backlinks: ?????????
 4. pull_links: takes as input a list of id's (from creat_id), will then search through the linkable table and pull all links (is_backlink = N and source_Id = the id passed to it) it will join it with the md_tracker so the returned results will be a dictionary of dictionarys with in format of {id : { target md path (from md_link) : target md title (from md link)}}
-5. update_links: ???????????????????
-4. pull_md: will take as input from create_id and pull all info in md_tracker where id matchs the create_id.
-5. update_md: takes as input a create_id id, markdown_id (From yaml), relative_filepath (from page), title (from  yaml stored in page), creation_date (from yaml, stored in page), tags (from yaml), stored in page. It will first run pull_backlinks and then count the size of the result, and then pull_links and count the size of the result. It will then find the record of in md_tracker of the id matching to create_id, delete that record, and insert the new record with the new information it was provided, and what it just pulled for links. it will add the update timestamp as well.
+5. update_links: takes as input source_Id, source_To_target_link, is_backlink, can_backlink, status, and a bool called DEL and will pull that record. Do this all in SQL: If it can't find that record and DEL is True. Do nothing. If it _can_ find that record and DEL is True, delete that record from the table. If DEL is False and can't find that record, _Create_ the record, or if it can, update the record, by setting the target_id to what is returned from md_tracker where target_id is the unique_id and filepath = source_to_target_link. the new update_datetime is when the sytem provided the udpated dateime.
+4. pull_md: will take as input UNIQUE_ID and pull all info in md_tracker where UNIQUE_ID matchs the md_tracker.UNIQUE_ID. if UNQIUE_ID is empty or none or blank list, just returns the whole table.
+5. update_md: takes as input a create_id id, markdown_id (From yaml), relative_filepath (from page), title (from  yaml stored in page), creation_date (from yaml, stored in page), tags (from yaml), stored in page.
+6. add_counts. takes as input a list of unique_ids. for each unique_id will count the link number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = False), and backlink number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = true), and then run an update on md_tracker (set links_nbr = link number, backlinks_nbr = backlink number from md_tracker where unique_id = UNIQUE_ID).
+It will first run pull_backlinks and then count the size of the result, and then pull_links and count the size of the result. It will then find the record of in md_tracker of the id matching to create_id, delete that record, and insert the new record with the new information it was provided, and what it just pulled for links. it will add the update timestamp as well.
 6. delete_md: Takes as input a relative path (Relative to ROOT_DIR), and will find the corrispoinding record in the md_tracker and delete that record.
 7. Commit: Commit all changes.
 
@@ -62,9 +64,11 @@ Book will have a dataclass. its job is to pull open all markdown fiels that need
 The dataclass will have the following features.
 1. __init__: an initation function, takes a list of markdown files to open. It will hold a dictionary called binding.
 2. populate: A function that itterates through the list of markdown files that was passed to it via the __init__, and for each will set the key of binding to be the filepath, and th value will be a page from Markedown that opens the corrispoinding markdown file.
-4. Weave: calls the weave function from weave
+3. pre_weave. takes an optional list of UNIQUE_ID's as input. If the list is populated, will only run on the id's on the list. Generates a dictionary, for each page, populates the key from the UNIQUE_ID, and for each values pulls that pags LINKS.
 5. save_updates: goes through the pages and invokes save_to_Disk for each function that has NEED2UPDATE = True.
 6. check_ids: Will sort through all the pages and check that each page ID (_not UNIQUE_ID_) is unique. If not, it will flag the pages that aren't unique and raise it to the reader.
+7. Validate: Takes a page_db as an input. What it will do is, for each page, call pull_md for that page. It will then compare if unique_Id = page.unique_Id, filepath = page.REL_PATH, title = page.YAML['title], tags = page.YAML['tags]', links_nbr = page.link_count(), and backlinks_nbr = page.link_count(backlinks = TRUE). if _any_ of those are false, _OR_ page_db returns nothing. Then call update_md and pass in all relative details. If
+links_nbr != page.link_count() or backlinks_nbr != page.link_count(backlinks = TRUE).
 
 # Another folder(Subpackage) called markdown that can do the following
 The following constants are defined:
@@ -88,7 +92,7 @@ DOCUMENT_FIELDS = {
 }
 
 
-I want a file called markdown.py that has the dataclass called Page with the fields as defined by DOCUMENT_FIELDS. When page is initated, it needs an absolute path. It will then read in a markdown file using read_markdown (see below) and popualte all of the fields defined by document. it will in order relative_maker, read_markdown, get_yaml, generate_unique_id, split_backlinks, link_finder, and backlink_finder
+I want a file called markdown.py that has the dataclass called Page with the fields as defined by DOCUMENT_FIELDS. When page is initated, it needs an absolute path. It will then read in a markdown file using read_markdown (see below) and popualte all of the fields defined by document. it will in order relative_maker, read_markdown, get_yaml, generate_unique_id, split_backlinks, link_finder, and backlink_finder, generate_unique_id
 below are the class function it should have:
 1. read_markdown: reads in the content of the markdwon file located at the absolute_path and store it in CONTENT['CORE'].
 2. relative_maker: that takes the PATH and uses utils.format_rel_path relative to ROOT_DIR and stores the value as REL_PATH.
@@ -101,13 +105,14 @@ below are the class function it should have:
 6. link_del: takes a key, and backlink bool. It will delete the key-value pair from LINKS (BACKLINKS if backlink is true) and the value matching the key in LINKS_PATH (BACKLINKS_PATH is backlinks is true). sets NEED2UPDATE to True
 5. backlink_finder: takes CONTET['BACKLINKS'] invokes link_finder and passes in it's text input. it will take the dicitonary output and store it in BACKLINKS (overwrite), it will take the keys, unique them, put them in a list and store them as BACKLINKS_PATH.
 7. create_backlink_section: takes BACKLINKS, and creates a list of strings such that the they are set as [value](key), sorted by value. It will then store this list in alphabetical order, and merge the string together, each one a new line and starting with "* ". Then it will prepend "# Backlinks\n". if BACKLINKS is an empty dictionary, will just produce a blank string. This it will stores in CONTENT['BACKLINKS']. it sets NEED2UPDATE to True.
-8. save_to_disk: appends (by a \n) of CONTENT['YAML'] and CONTENT['CORE'] and CONTENT['BACKLINKS'] into one text string. it will then called write_markdown and save it to the location set in PATH. sets NEED2UPDATE to false.
-9. generate_unique_id: takes an MD5 of the yaml id and relative path. Stores it in UNIQUE_ID.
+8. save_to_disk: first calls create_backlinks_section. Then appends (by a \n) of CONTENT['YAML'] and CONTENT['CORE'] and CONTENT['BACKLINKS'] into one text string. it will then called write_markdown and save it to the location set in PATH. sets NEED2UPDATE to false.
+9. generate_unique_id: takes YAML['id'] and stores it as UNIQUE_ID
+10. links_count: Has an option input of backlinks, default to false. If backlinks is true, will return the len(BACKLINKS_PATH), else return len(LINKS_PATH)
 
 # another folder (subpackage) called weave
 weave will have functions that book uses to build the crosslinker, as well as confirm if backlinks and links match what is stored in the sqlight database and if they need to be updates.
 
-1. weave: weave takes in dict of dict of the format {UNIQUE_ID: {PATH: TITLE}}, stored as backlinker_dict. It will first take that dictionary and make it a unique list of paths [PATH] called all_links. It will then use page_db and run the following qry to pull the data needed.
+1. weave: weave takes in a book class, and calles pre_Weave and gets a dictioanry of {UNIQUE_ID: {PATH: TITLE}}, stored as backlinker_dict. It will first take that dictionary and make it a unique list of paths [PATH] called all_links. It will then use page_db and run the following qry to pull the data needed.
 ```
 
 select --pulls a list of all links that the original pages _point too_ (IE, from SOURCE to Targer)
@@ -147,7 +152,7 @@ it will then take this result and store it in a variable called RET. Now, here i
         1. filter RET to is_backlinked = False
             1. See if there is a matching record where unique_Id = RET.UNIQUE_ID and PATH = RET.source_to_target_link
                 1. If yes, check if the status using utils.check_if_exists. If the status is _different_ then the return values of utils.check_if_exist. provdie all releavant deatils to a dictionary called "modifiy_link_table"
-                2. if not: add all necesary infomration to a dictionar called "add_to_link_table"
+                2. if not: add all necesary infomration to a dictionar called "add_to_table"
         2. filter RET to is_backlinked = True
             1. see if there is a matching record where backlinger_dict.unique_id = ret.unique_Id and backlinker_dict.PATH = ret.file_path
                 1. if yes, do nothing
@@ -164,8 +169,8 @@ it will then take this result and store it in a variable called RET. Now, here i
     3. Now we need to go through and update all necessary information.
         3. for each recoed in "modifiy_link_table"
             1.call page_db.update_links (this is a modify)
-        2. for each record in "add_to_link_table":
-            1. calls utils.Check_if_exists. The first return value of tuple will then be used to define the status for 2 (next)
+        2. for each record in "add_to_table":
+            1. calls utils.Check_if_exists. The first return value of tuple will then be used to define the status for 3 (next)
             2. call page_db.update_links (this is an add)
             3. if the returned tuple from 1 is of an internet type, scan through add_to_link_table_backlinks and then delete any matching records. An internet site _will not_ point back to it.
         3. for each record in "add_to_link_Table_backlinks"
@@ -236,9 +241,10 @@ It takes the following input
 
 What Main should do is:
 1. call SQLlite class and pass in SQLLIGHT_DB_PATH.
-2. if MARKDOWN_LIST is empty or blank, will call utils list_file at ROOT_DIR and populate MARKDOWN_LIST
+2. If VALIDATE_DATABASE, will set MARKEDON_LIST to be empty
+2. if MARKDOWN_LIST is empty or blank, will call utils list_file at ROOT_DIR and populate MARKDOWN_LIST.
 3. Initate Book and then pass it the list from MARKDOWN_LIST and calles populate.
-4. Calls book.weave
+4. Calls weave and pass book to it.
 5. calls book.save_updates
 6. closese Book
 7. ends
