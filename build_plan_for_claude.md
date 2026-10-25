@@ -104,7 +104,7 @@ below are the class function it should have:
 1. read_markdown: reads in the content of the markdwon file located at the relative path - only when it opens it does it convert it to an absolute path basd on ROOT_DIR via utils.format_abs_path, and store it in CONTENT['CORE'].
 2. relative_maker: that takes the PATH and uses utils.format_rel_path relative to ROOT_DIR and stores the value as REL_PATH.
 3. write_markdown: takes a text input, and will look at the relative path, convert it to an absolute path via utils.fomart_abs_path and then save it there.
-4. get_yaml: will invove yaml.pull_yaml passing in the CONTENT. It will overwrite CONTENT['CORE'] with the first outpouf of yaml.pull_yaml, add second output of yaml.pulll to CONTET['YAML'], the third output yaml.pull_yaml into YAML, and if the fourth output is True, will set NEED2UPDATE to True.
+4. get_yaml: will invove front_matter.pull_yaml passing in the CONTENT. It will overwrite CONTENT['CORE'] with the first outpouf of front_matter.pull_yaml, add second output of front_matter.pull_yaml to CONTET['YAML'], the third output front_matter.pull_yaml into YAML, and if the fourth output is True, will set NEED2UPDATE to True.
 3. split_backlinks: that looks at CONTENT['CORE'], and then returns a tuple of two where the first portion is everything before BACKLINKS_REGEX stored in CONTET['CORE'] and the second thing is everything including and after BACKLINKS_REGEX, and stores it in CONTENT['BACKLINKS'].
 4. populate_links: invokes link_finder, but passes in CONTENT['CORE']. it will take the output and populate LNKS (will fully overwrite and value there). it will then take all the keys, make them unique, create them as a list and populate (overwrite anyhting already there) LINKS_PATH
 4. link_finder: takes a text input and can find all links using LINK_REGEX and returns a dictionary , with the key being the path of the key, and the value being the title the part inside the [ ].
@@ -240,7 +240,7 @@ query as above, stored in RET. It will then do the following:
 4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and filepath = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ call wave.remove_md on that specific record.
 It then calls weave.remove_strand for all links it did not find within book.
 after it cycles through all the records will call page_db.commit().
-# another folder (Subpackage) called yaml
+# another folder (Subpackage) called front_matter (not `yaml`, so it does not shadow PyYAML; not `frontmatter`, so it does not shadow python-frontmatter)
 The following constanst are defined:
 
 YAML_FIELDS = [
@@ -258,12 +258,12 @@ YAML_FIELDS = [
 
 I want a file that does the following.
 1. yaml_splitter: It takes as input text, and splits the text into the yaml portion and everything. The yaml portions is identified by the text starting with '---' and ends with '---', it returns the yaml portion adn everything else as tuple of 2
-2. yalm_to_dict: it takes the yaml portion (from above) and converts it a key value pair. It does this by first looping through a list called YAML_FIELDS and see if the values are in there. If there are still addtional values inthe yalm, it will just add as a key-value pair. It will return a dict and a bool. if it doesn't find the following keys:
-    * id: md5 hash of the current system datetime
+2. yalm_to_dict: it takes the yaml portion (from above, without the '---' lines) and parses it with PyYAML (`yaml.safe_load(yaml_portion) or {}`) so lists, nested values, booleans and dates come back as real Python types. All keys are kept (YAML_FIELDS only controls output order in dict_to_yaml). It will return a dict and a bool. if it doesn't find the following keys:
+    * id: `uuid.uuid4().hex` (32 hex chars, fits varchar(32), no collisions when many files are processed in the same instant)
     * lock: set to False
     * backlink: set to True
 If it has to madd any of those keys, it will return the bool as TRUE, if it doesn't have ot modifiy any of those keys, the key return bool will be FALSE.
-3. dict_to_yaml: It will take a dict and conver it to a text that starts with "---" has a new line for each key value pair, with the format as key: value. then ends in '---'. It does it in order of the META_FIELDS, and then any addtional fields still in the dictionary are added at the end but before the '---'. it returns a text
+3. dict_to_yaml: It will take a dict and convert it to YAML text using PyYAML (`yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)`) so lists (e.g. tags), nested values, booleans, dates and quoting round-trip correctly. Key order: first the keys in YAML_FIELDS that are present (in YAML_FIELDS order), then any remaining keys in their original order. It wraps the output so it starts with "---\n" and ends with "---", and returns the text.
 4. pull_yaml. Will take a string as input and then invoke, in order yaml_splitter, takes only the first output, and passes that to yalm_to_dict, and then returns, as a four of three: The second output of yaml_splitter, the first output of yaml_to_dict passed through dict_to_yaml,  the first output of yaml_to_dict , and the bool of yaml_to_dict.
 
 # another folder (subpackage) utils
