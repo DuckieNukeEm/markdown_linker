@@ -1,5 +1,5 @@
 # Build plan input for claude
-Here is the changes I want to make to backlinks. In all cases, confirm each steps before you execute them, keep each function tight and pythonic.
+Here is the changes I want to make to backlinks. This needs to be written in python. In all cases, confirm each steps before you execute them, keep each function tight and pythonic.
 
 Links are relative to the file, which are set to be relative to ROOT_DIR. The reason we set it this way is that the wiki is set a root version (ie '/') relative to _another file system_. For example, if the 'root' of the wiki is at /this/is/bob, and a markdown files was at /not/ted.md. Then the aboslute file path would be /this/is/bob/not/ted.md, but /not/ted.md would refer to _another_ markdown file that sits (aboslute) at /this/is/bob/universe.md as [universe](/universe.md).
 
@@ -181,7 +181,7 @@ it will then take this result and store it in a variable called RET. Now, here i
             3. if the returned tuple from 1 is of an internet type, scan through add_to_link_table_backlinks and then delete any matching records. An internet site _will not_ point back to it.
         3. for each record in "add_to_link_Table_backlinks"
             1. calls utils.check_if_exists
-            1. skip the record (no backlink, no page opened) unless the target PATH's extension is in BACKLINK_FILE_TYPES.
+            1. skip the record (no backlink, no page opened) unless the target PATH's extension is in BACKLINK_FILE_TYPES and is valid.
             1. if the page has backlinks = True (can determine this from the page itself or from can_backlink = True), add the backlink to the appropoarte page using PATH (open the page if it is not open), it will invoke PAGE.link_add and set backlinks = True
             1. call page.db.update_links (is_backlink = true)() this is an add)
         4. for each recoed in "delete_from_link_table"
@@ -203,7 +203,7 @@ select --pulls a list of all links that the original pages _point too_ (IE, from
         md_tracker mt
         left outer join linkage li
             on mt.unique_id = li.source_id
-            and is_backlink = False
+            --and is_backlink = False
     where
 
         mt.file_path in (passed in from utils.format_Rel_path)
