@@ -31,7 +31,7 @@ It will check checks if the below three tables exists, if they don't. it will cr
 I want the a sqllight database to contain the following three tables
 1. A table called md_tracker. This table will holds a list off all files,
    * unique_id - varchar(32) - the id of a markdown file listed in the yaml of the markdown files
-   * filepath - varchar(512) - relative filepath of each markdown file starting at ROOT_DIR,
+   * file_path - varchar(512) - relative filepath of each markdown file starting at ROOT_DIR,
    * title - varchar(128) - title listed in the markdown yaml portion
    * creation_datetime - date the markdown file was created (in the yaml header)
    * update_datetime - the date the markdown file was last updated
@@ -56,8 +56,8 @@ I want another dataclass called page_db. It's purpose is to connect to the sqlli
 2. pull_backlinks: takes as input a list of id's (from creat_id), will then search through the linkable table and pull all the backlinks (is_backlink = Y and target_id = the id passed to it) it will join it with the md_tracker so the returned results will be a dictionary of dictionarys with in format of {id : { source md path (from md_link) : source md title (from md link)}}
 
 4. pull_links: takes as input a list of id's (from creat_id), will then search through the linkable table and pull all links (is_backlink = N and source_Id = the id passed to it) it will join it with the md_tracker so the returned results will be a dictionary of dictionarys with in format of {id : { target md path (from md_link) : target md title (from md link)}}
-5. update_links: takes as input source_Id, source_To_target_link, is_backlink, can_backlink, status, and a bool called DEL and will pull that record. Do this all in SQL: If it can't find that record and DEL is True. Do nothing. If it _can_ find that record and DEL is True, delete that record from the table. If DEL is False and can't find that record, _Create_ the record, or if it can, update the record, by setting the target_id to what is returned from md_tracker where target_id is the unique_id and filepath = source_to_target_link. the new update_datetime is when the sytem provided the udpated dateime.
-4. pull_md: will take as input UNIQUE_ID  _or_ relative paths and pull all info in md_tracker where UNIQUE_ID matchs the md_tracker.UNIQUE_ID or md_Tracker.file_atph. if UNQIUE_ID/relative path is empty or none or blank list, just returns the whole table.
+5. update_links: takes as input source_Id, source_To_target_link, is_backlink, can_backlink, status, and a bool called DEL and will pull that record. Do this all in SQL: If it can't find that record and DEL is True. Do nothing. If it _can_ find that record and DEL is True, delete that record from the table. If DEL is False and can't find that record, _Create_ the record, or if it can, update the record, by setting the target_id to what is returned from md_tracker where target_id is the unique_id and file_path = source_to_target_link. the new update_datetime is when the sytem provided the udpated dateime.
+4. pull_md: will take as input UNIQUE_ID  _or_ relative paths and pull all info in md_tracker where UNIQUE_ID matchs the md_tracker.UNIQUE_ID or md_tracker.file_path. if UNQIUE_ID/relative path is empty or none or blank list, just returns the whole table.
 5. update_md: takes as input a markdown_id (From yaml), relative_filepath (from page), title (from  yaml stored in page), creation_date (from yaml, stored in page), tags (from yaml), stored in page, it will then pull the record where markdown_id = md_tracker.unique_id and add all the infromation to it, setting update_datetime to current_timestamp. If it can't find the record, it will create it and set create_datetime to the current_timestamp. In both cases it will then call add_counts.
 6. add_counts. takes as input a list of unique_ids. for each unique_id will count the link number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = False), and backlink number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = true), and then run an update on md_tracker (set links_nbr = link number, backlinks_nbr = backlink number from md_tracker where unique_id = UNIQUE_ID).
 6. delete_md: Takes as input a relative path (Relative to ROOT_DIR), and will find the corrispoinding record in the md_tracker and delete that record.
@@ -74,7 +74,7 @@ The dataclass will have the following features.
 6. check_ids: Will sort through all the pages and check that each page ID (_not UNIQUE_ID_) is unique. If not, it will flag the pages that aren't unique and raise it to the reader.
 7. get_page: takes a relative path or unique_id. If relative path will check against the dictionary, if the key exists, will give access to the page. IF IT DOESN'T will open the page via read_markdown. if unique_id, will search through the diciotnars values to find it. If it exist will give access to it. If not, will return nothing
 7. Validate: Takes a page_db as an input.
-    1. What it will do is, for each page in book, call pull_md for that page. It will then compare if unique_Id = page.unique_Id, filepath = page.REL_PATH, title = page.YAML['title], tags = page.YAML['tags]', links_nbr = page.link_count(), and backlinks_nbr = page.link_count(backlinks = TRUE). if _any_ of those are false, _OR_ page_db returns nothing. Then call update_md and pass in all relative details. If links_nbr != page.link_count() or backlinks_nbr != page.link_count(backlinks = TRUE), then will cale page_Db.add_counts
+    1. What it will do is, for each page in book, call pull_md for that page. It will then compare if unique_Id = page.unique_Id, file_path = page.REL_PATH, title = page.YAML['title], tags = str(page.YAML['tags']) (tags are a comma-separated string like "a, b, c, a and b, d"; str() covers a single numeric tag like `tags: 2024`, which PyYAML reads as an int; None compares as empty), links_nbr = page.link_count(), and backlinks_nbr = page.link_count(backlinks = TRUE). if _any_ of those are false, _OR_ page_db returns nothing. Then call update_md and pass in all relative details. If links_nbr != page.link_count() or backlinks_nbr != page.link_count(backlinks = TRUE), then will cale page_Db.add_counts
 
 
 # Another folder(Subpackage) called markdown that can do the following
@@ -119,7 +119,7 @@ below are the class function it should have:
 # another folder (subpackage) called weave
 weave will have functions that book uses to build the crosslinker, as well as confirm if backlinks and links match what is stored in the sqlight database and if they need to be updates. The first part of the query below pulls the source files and where they point. That is clear, the second part of the query pulls all links that point _to_ it and are listed as backlinks, hence the reason why I join on the target.
 
-1. weave: weave takes in a book class, and calles pre_Weave and gets a dictioanry of {UNIQUE_ID: {PATH: TITLE}}, stored as backlinker_dict. It will first take that dictionary and make it a unique list of paths [PATH] called all_links. It will then use page_db and run the following qry to pull the data needed.
+1. weave: weave takes in a book class and BACKLINK_FILE_TYPES (default ['.md']), and calles pre_Weave and gets a dictioanry of {UNIQUE_ID: {PATH: TITLE}}, stored as backlinker_dict. It will first take that dictionary and make it a unique list of paths [PATH] called all_links. It will then use page_db and run the following qry to pull the data needed.
 ```
 
 select --pulls a list of all links that the original pages _point too_ (IE, from SOURCE to Targer)
@@ -181,6 +181,7 @@ it will then take this result and store it in a variable called RET. Now, here i
             3. if the returned tuple from 1 is of an internet type, scan through add_to_link_table_backlinks and then delete any matching records. An internet site _will not_ point back to it.
         3. for each record in "add_to_link_Table_backlinks"
             1. calls utils.check_if_exists
+            1. skip the record (no backlink, no page opened) unless the target PATH's extension is in BACKLINK_FILE_TYPES.
             1. if the page has backlinks = True (can determine this from the page itself or from can_backlink = True), add the backlink to the appropoarte page using PATH (open the page if it is not open), it will invoke PAGE.link_add and set backlinks = True
             1. call page.db.update_links (is_backlink = true)() this is an add)
         4. for each recoed in "delete_from_link_table"
@@ -205,7 +206,7 @@ select --pulls a list of all links that the original pages _point too_ (IE, from
             and is_backlink = False
     where
 
-        mt.file_paths in (passed in from utils.format_Rel_path)
+        mt.file_path in (passed in from utils.format_Rel_path)
 
 Union All
 
@@ -237,9 +238,9 @@ query as above, stored in RET. It will then do the following:
 
 3. Remove_md: Take a list of relative file locations. Then for each file path will call page_db.delete_md and delete that file location.
 
-4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and filepath = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ call wave.remove_md on that specific record.
-It then calls weave.remove_strand for all links it did not find within book.
-after it cycles through all the records will call page_db.commit().
+4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and file_path = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ add that record's file_path to a list called missing.
+After it cycles through all the records, if missing is populated it calls weave.remove_strand(book, missing) FIRST, then weave.remove_md(missing). Order matters: remove_strand finds the deleted file's own links through its md_tracker row, so that row must still exist when remove_strand runs.
+Then it will call page_db.commit().
 # another folder (Subpackage) called front_matter (not `yaml`, so it does not shadow PyYAML; not `frontmatter`, so it does not shadow python-frontmatter)
 The following constanst are defined:
 
@@ -263,7 +264,8 @@ I want a file that does the following.
     * lock: set to False
     * backlink: set to True
 If it has to madd any of those keys, it will return the bool as TRUE, if it doesn't have ot modifiy any of those keys, the key return bool will be FALSE.
-3. dict_to_yaml: It will take a dict and convert it to YAML text using PyYAML (`yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)`) so lists (e.g. tags), nested values, booleans, dates and quoting round-trip correctly. Key order: first the keys in YAML_FIELDS that are present (in YAML_FIELDS order), then any remaining keys in their original order. It wraps the output so it starts with "---\n" and ends with "---", and returns the text.
+If PyYAML can't parse the yaml portion (e.g. an unquoted colon inside a value like `tags: a: b, c`), catch `yaml.YAMLError`, log the file path and the error, and skip that page (do not crash the run, do not rewrite the file).
+3. dict_to_yaml: It will take a dict and convert it to YAML text using PyYAML (`yaml.safe_dump(data, sort_keys=False, allow_unicode=True, default_flow_style=False)`) so lists (e.g. tags), nested values, booleans, dates and quoting round-trip correctly. Key order: first the keys in YAML_FIELDS that are present (in YAML_FIELDS order), then any remaining keys in their original order. It wraps the output so it starts with "---\n" and ends with "---", and returns the text. Register a representer so None is written as an empty value (`description:`), not `description: null`, so empty fields don't change on every save.
 4. pull_yaml. Will take a string as input and then invoke, in order yaml_splitter, takes only the first output, and passes that to yalm_to_dict, and then returns, as a four of three: The second output of yaml_splitter, the first output of yaml_to_dict passed through dict_to_yaml,  the first output of yaml_to_dict , and the bool of yaml_to_dict.
 
 # another folder (subpackage) utils
@@ -286,6 +288,7 @@ It takes the following input
 * MARKDOWN_LIST: a list of paths (Either aboslute or releative to ROOT_DIR) of markdown files to opperate on. Can be empty,
 * VALIDATE_DATABASE: a bool to validate that the database matches what is seen in ROOT_DIR. will set MARKDOWN_LIST to empty.
 * DELETED_LIST: a list of paths to detete
+* BACKLINK_FILE_TYPES: a list of file extensions that are allowed to receive a backlinks section. Defaults to ['.md']. Other types (e.g. '.html', '.txt') can be added explicitly. Links to any other file type (images, pdfs, etc.) are still tracked in linkage, but never get a backlink written into them.
 
 
 What Main should do is:
@@ -293,13 +296,13 @@ What Main should do is:
 2. If VALIDATE_DATABASE, will set MARKEDON_LIST to be empty
 2. if MARKDOWN_LIST is empty or blank, will call utils list_file at ROOT_DIR and populate MARKDOWN_LIST.
 3. Initate Book and then pass it the list from MARKDOWN_LIST and calles populate.
+4. if VALIDATE_DATABASE is true, calls weave.validate_book and passes book to it (cleans up files that are in md_tracker but no longer on disk, before anything else touches md_tracker).
 5. if DELTED_LIST is populated calls  weave.remove_strand
 6. if DELTED_LIST is populated calls  weave.remove_md
-4. Book.validate is called
-4. Calls weave and pass book to it.
-6. calls book.validate
-5. if VALIDATE_DATABE is true, calls weave.validate_book and passes book to it. Then calls
-5. calls book.save_updates
-6. closese Book
-7. ends
+7. Book.validate is called
+8. Calls weave and pass book and BACKLINK_FILE_TYPES to it.
+9. calls book.validate (refreshes counts after weave)
+10. calls book.save_updates
+11. closese Book
+12. ends
 
