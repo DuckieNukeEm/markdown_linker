@@ -6,7 +6,7 @@ Links are relative to the file, which are set to be relative to ROOT_DIR. The re
 if I have a number period space name colon, Im defining a function. For example (1. this_is_a_function:) I'm telling you I want a function called this_is_a_function and then everything after the colon is what I want it to do.
 
 
-I eventually want to run this as a git hook so any files that have been changed since the last run are the ones that get operatred on.
+I eventually want to run this as a git hook so any files that have been changed since the last run are the ones that get operatred on. Keep that in mind, but don't build it in right now
 
 # A new folder(Subpackage) called sql contains classes and functions to read and write from an SQLight database.
 I want a class that does the following called SQLlite
@@ -58,7 +58,7 @@ I want another dataclass called page_db. It's purpose is to connect to the sqlli
 4. pull_links: takes as input a list of id's (from creat_id), will then search through the linkable table and pull all links (is_backlink = N and source_Id = the id passed to it) it will join it with the md_tracker so the returned results will be a dictionary of dictionarys with in format of {id : { target md path (from md_link) : target md title (from md link)}}
 5. update_links: takes as input source_Id, source_To_target_link, is_backlink, can_backlink, status, and a bool called DEL and will pull that record. Do this all in SQL: If it can't find that record and DEL is True. Do nothing. If it _can_ find that record and DEL is True, delete that record from the table. If DEL is False and can't find that record, _Create_ the record, or if it can, update the record, by setting the target_id to what is returned from md_tracker where target_id is the unique_id and filepath = source_to_target_link. the new update_datetime is when the sytem provided the udpated dateime.
 4. pull_md: will take as input UNIQUE_ID  _or_ relative paths and pull all info in md_tracker where UNIQUE_ID matchs the md_tracker.UNIQUE_ID or md_Tracker.file_atph. if UNQIUE_ID/relative path is empty or none or blank list, just returns the whole table.
-5. update_md: takes as input a markdown_id (From yaml), relative_filepath (from page), title (from  yaml stored in page), creation_date (from yaml, stored in page), tags (from yaml), stored in page, it will then pull the record where markdown_id = md_tracker.unique_id and add all the infromation to it. If it can't find the record, it will create it and set create_datetime to the current_timestamp. It will set bac
+5. update_md: takes as input a markdown_id (From yaml), relative_filepath (from page), title (from  yaml stored in page), creation_date (from yaml, stored in page), tags (from yaml), stored in page, it will then pull the record where markdown_id = md_tracker.unique_id and add all the infromation to it, setting update_datetime to current_timestamp. If it can't find the record, it will create it and set create_datetime to the current_timestamp. In both cases it will then call add_counts.
 6. add_counts. takes as input a list of unique_ids. for each unique_id will count the link number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = False), and backlink number (select count(1) from linkage where source_id = UNIQUE_ID and is_backlink = true), and then run an update on md_tracker (set links_nbr = link number, backlinks_nbr = backlink number from md_tracker where unique_id = UNIQUE_ID).
 6. delete_md: Takes as input a relative path (Relative to ROOT_DIR), and will find the corrispoinding record in the md_tracker and delete that record.
 7. Commit: Commit all changes.
@@ -72,7 +72,7 @@ The dataclass will have the following features.
 3. pre_weave. takes an optional list of UNIQUE_ID's as input. If the list is populated, will only run on the id's on the list. Generates a dictionary, for each page, populates the key from the UNIQUE_ID, and for each values pulls that pags LINKS.
 5. save_updates: goes through the pages and invokes save_to_Disk for each function that has NEED2UPDATE = True.
 6. check_ids: Will sort through all the pages and check that each page ID (_not UNIQUE_ID_) is unique. If not, it will flag the pages that aren't unique and raise it to the reader.
-7. get_page: takes a relative path or unique_id. If relative path will check against the dictionary, if the key exists, will give access to the page. IF IT DOESN'T will open the page via read_markdown.
+7. get_page: takes a relative path or unique_id. If relative path will check against the dictionary, if the key exists, will give access to the page. IF IT DOESN'T will open the page via read_markdown. if unique_id, will search through the diciotnars values to find it. If it exist will give access to it. If not, will return nothing
 7. Validate: Takes a page_db as an input.
     1. What it will do is, for each page in book, call pull_md for that page. It will then compare if unique_Id = page.unique_Id, filepath = page.REL_PATH, title = page.YAML['title], tags = page.YAML['tags]', links_nbr = page.link_count(), and backlinks_nbr = page.link_count(backlinks = TRUE). if _any_ of those are false, _OR_ page_db returns nothing. Then call update_md and pass in all relative details. If links_nbr != page.link_count() or backlinks_nbr != page.link_count(backlinks = TRUE), then will cale page_Db.add_counts
 
@@ -186,7 +186,7 @@ it will then take this result and store it in a variable called RET. Now, here i
         4. for each recoed in "delete_from_link_table"
             1. call page_db to update_links, set DEL = True, is_backlink = False to remove the link
         5. for each record in "delete_from_link_table_backlinks
-            1. go to the given Page of Book (using source_id, opening the file if necessary) and then will link_del the source_to_target_link setting backlinks = True.
+            1. go to the given Page of Book (using file_path, opening the file if necessary) and then will link_del the source_to_target_link setting backlinks = True.
             2. call page_db to update_links, set DEL = True, is_backlink = True to remove the baklink at given file_path.
     4. finally, it will invoke Book.save_updates and then page_db.commit.
 
@@ -227,7 +227,7 @@ select --pulls a list of all pages that point back _IE is a backlink to the sour
 query as above, stored in RET. It will then do the following:
     1. Set ret.is_backlink = True. This will remove all backlinks generated from the file that point back to the deleted markdown pages
         1. for each unique_Id, source_to_target_link from RET,
-            1. determine if it is a valid source_to_target_link (using util.check_if_Exits), so, then it will go to the Page of Book (opening the file if necessary) using the path of file_path, and then will link_del the source_to_target_link setting backlinks = True.
+            1. determine if it is a valid file_path (using util.check_if_Exits), so, then it will go to the Page of Book (opening the file if necessary) using the path of file_path, and then will link_del the source_to_target_link setting backlinks = True.
         2. call page_db.update_links with is_Backlinks = True and DEL = True to remove the given target_id and source to target from the target file.
     2. set ret.is_backlink = False. This will delete any reference of the delted pages pointing to anothering page
         1. for each unique_id, source_to_target_link.
@@ -237,12 +237,13 @@ query as above, stored in RET. It will then do the following:
 
 3. Remove_md: Take a list of relative file locations. Then for each file path will call page_db.delete_md and delete that file location.
 
-4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and filepath = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ call wave.remove_md on that specific record. after it cycles through all the records will call page_db.commit().
-
+4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and filepath = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ call wave.remove_md on that specific record.
+It then calls weave.remove_strand for all links it did not find within book.
+after it cycles through all the records will call page_db.commit().
 # another folder (Subpackage) called yaml
 The following constanst are defined:
 
-META_FIELDS = [
+YAML_FIELDS = [
     "id",
     "title",
     "description",
@@ -273,8 +274,8 @@ it's just a bunch of utilities/functions the centralizes reooccuring function in
     * assumes the path is relative. It will then check if the file exists. If it does will return ("Valid", PATH).
     * If the path _does not exist_, it will return ("Broken", PATH).
     * If the path _is not_ a filesystem, or a internet path, it will return ("Other", PATH).
-2. format_rel_path: takes a path and formats it to the relative path (root to ROOT_DIR) and returns the relative path. ie '/not/ted.md'
-4. format_abs_path: takes a path that is relative to ROOT_DIR, and converts it to be an aboslute path. ie '/this/is/bob/not/ted.md'
+2. format_rel_path: takes a path and formats it to the relative path (root to ROOT_DIR) and returns the relative path. '/this/is/bob/not/ted.md' becomes '/not/ted.md/
+4. format_abs_path: takes a path that is relative to ROOT_DIR, and converts it to be an aboslute path. it prepends (and takes care of the leading ending slash) ROOT_PATH to the path. IE '/this/is/bob/' + '/not/ted.md' becomes '/this/is/bob/not/ted.md'
 3. list_files: will recusivley search down for a list of absolute paths (converting, if need by, by format_abs_path), and return all files that exists under that given directory. Can take an book input of is_markdown, if ture will only return a list of only markdown files, if is_htlm, will return a list that is only html (if both are true, will return a list of both htlm and markdown files)
 
 # Main
@@ -284,6 +285,7 @@ It takes the following input
 * SQLLIGHT_DB_PATH: The path that the SQLight database will live
 * MARKDOWN_LIST: a list of paths (Either aboslute or releative to ROOT_DIR) of markdown files to opperate on. Can be empty,
 * VALIDATE_DATABASE: a bool to validate that the database matches what is seen in ROOT_DIR. will set MARKDOWN_LIST to empty.
+* DELETED_LIST: a list of paths to detete
 
 
 What Main should do is:
@@ -291,12 +293,12 @@ What Main should do is:
 2. If VALIDATE_DATABASE, will set MARKEDON_LIST to be empty
 2. if MARKDOWN_LIST is empty or blank, will call utils list_file at ROOT_DIR and populate MARKDOWN_LIST.
 3. Initate Book and then pass it the list from MARKDOWN_LIST and calles populate.
-5. if there are any markdown files that were deleted or moved, will call weave.remove_strand and pass it the list of delete or moved files (of their original location, _not_ the new location) and book to it. --this will be provided by git
-6. if there are any markdown files that were deleted or moved, will called weave.remove_md and pass it the file paths of the deleted files and moved files (of thier original location, _not_ the new location). Then will call page_Db.commit() --this will be provided by git
+5. if DELTED_LIST is populated calls  weave.remove_strand
+6. if DELTED_LIST is populated calls  weave.remove_md
 4. Book.validate is called
 4. Calls weave and pass book to it.
 6. calls book.validate
-5. if VALIDATE_DATABE is true, calls weave.validate_book and passes book to it.
+5. if VALIDATE_DATABE is true, calls weave.validate_book and passes book to it. Then calls
 5. calls book.save_updates
 6. closese Book
 7. ends
