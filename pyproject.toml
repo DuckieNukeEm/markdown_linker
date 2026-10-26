@@ -43,6 +43,8 @@ omit = ["src/backlinks/bck/*"]
 
 [tool.black]
 line-length = 80
+extend-exclude = "tests/Wiki"
 [tool.isort]
 profile = "black"
+extend_skip_glob = ["tests/Wiki/*"]
 multi_line_output = 3

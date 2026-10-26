@@ -26,7 +26,10 @@ YAML_FIELDS: tuple[str, ...] = (
 )
 
 _TIMESTAMP_TAG = "tag:yaml.org,2002:timestamp"
-_FRONT_MATTER_RE = re.compile(r"\A---\r?\n(?:(.*?)\r?\n)?---(?:\r?\n|\Z)", re.S)
+_TOP_LEVEL_KEY = re.compile(r"^([^\s#:'\"-][^:]*):(?:\s|$)")
+_FRONT_MATTER_RE = re.compile(
+    r"\A---[ \t]*\r?\n(?:(.*?)\r?\n)?---[ \t]*(?:\r?\n|\Z)", re.S
+)
 
 
 class FrontMatterError(ValueError):
@@ -59,7 +62,8 @@ _Dumper.add_representer(
 
 
 def _required_defaults() -> dict[str, Any]:
-    return {"id": uuid.uuid4().hex, "lock": False, "backlink": True}
+    """Keys every page must have, in YAML_FIELDS order (id, backlink, lock)."""
+    return {"id": uuid.uuid4().hex, "backlink": True, "lock": False}
 
 
 def yaml_splitter(text: str) -> tuple[str, str]:
@@ -90,29 +94,60 @@ def yaml_to_dict(yaml_portion: str) -> tuple[dict[str, Any], bool]:
     return {**parsed, **missing}, bool(missing)
 
 
-def dict_to_yaml(data: dict[str, Any]) -> str:
-    """Render ``data`` as a '---' delimited front matter block.
+def _top_level_lines(original: str) -> dict[str, str]:
+    """{key: line} for single-line ``key: value`` entries in ``original``."""
+    lines = {}
+    for line in original.splitlines():
+        match = _TOP_LEVEL_KEY.match(line)
+        if match:
+            lines[match.group(1)] = line
+    return lines
 
-    Keys in YAML_FIELDS come first, in that order, then any other keys in
-    their original order.
-    """
-    ordered = {key: data[key] for key in YAML_FIELDS if key in data}
-    ordered.update({k: v for k, v in data.items() if k not in ordered})
-    if not ordered:
-        return "---\n---"
-    body = yaml.dump(
-        ordered,
+
+def _line_holds(line: str, key: str, value: Any) -> bool:
+    """True if ``line`` on its own parses to exactly ``{key: value}``."""
+    try:
+        return yaml.load(line, Loader=_Loader) == {key: value}
+    except yaml.YAMLError:
+        return False
+
+
+def _dump_entry(key: str, value: Any) -> str:
+    if value is None:
+        return f"{key}: "  # Wiki.js style for a new empty value
+    return yaml.dump(
+        {key: value},
         Dumper=_Dumper,
         sort_keys=False,
         allow_unicode=True,
         default_flow_style=False,
         width=float("inf"),
-    )
-    return f"---\n{body.rstrip(chr(10))}\n---"
+    ).rstrip("\n")
+
+
+def dict_to_yaml(data: dict[str, Any], original: str = "") -> str:
+    """Render ``data`` as a '---' delimited front matter block.
+
+    Keys keep their order (added keys come last). A line from ``original``
+    (the front matter as read) is reused byte for byte when its value is
+    unchanged, so spacing and quoting stay as the author wrote them.
+    """
+    if not data:
+        return "---\n---"
+    kept = _top_level_lines(original)
+    entries = [
+        (
+            kept[key]
+            if key in kept and _line_holds(kept[key], key, value)
+            else _dump_entry(key, value)
+        )
+        for key, value in data.items()
+    ]
+    return "---\n" + "\n".join(entries) + "\n---"
 
 
 def pull_yaml(text: str) -> tuple[str, str, dict[str, Any], bool]:
     """Return (body, front matter text, front matter dict, changed)."""
     yaml_portion, body = yaml_splitter(text)
     data, changed = yaml_to_dict(yaml_portion)
-    return body, dict_to_yaml(data), data, changed
+    return body, dict_to_yaml(data, yaml_portion), data, changed

@@ -93,6 +93,11 @@ def test_yaml_to_dict_unchanged_when_required_keys_present() -> None:
     assert data["id"] == "3f2a9c1e5b7d4e8f9a0b1c2d3e4f5a6b"
 
 
+def test_yaml_to_dict_appends_missing_keys_after_existing_ones() -> None:
+    data, _ = yaml_to_dict("title: New page\ndate: 2024")
+    assert list(data) == ["title", "date", "id", "backlink", "lock"]
+
+
 def test_yaml_to_dict_adds_missing_required_keys() -> None:
     data, changed = yaml_to_dict("title: New page")
     assert changed is True
@@ -145,13 +150,26 @@ def test_dict_to_yaml_round_trips_wiki_front_matter_exactly() -> None:
     assert dict_to_yaml(data) == f"---\n{WIKI_YAML}\n---"
 
 
-def test_dict_to_yaml_orders_known_fields_first_then_extras() -> None:
+def test_dict_to_yaml_keeps_existing_key_order() -> None:
     text = dict_to_yaml({"zeta": 1, "title": "t", "alpha": 2, "id": "x"})
-    assert text == "---\nid: x\ntitle: t\nzeta: 1\nalpha: 2\n---"
+    assert text == "---\nzeta: 1\ntitle: t\nalpha: 2\nid: x\n---"
+
+
+def test_wiki_js_front_matter_round_trips_exactly() -> None:
+    # Wiki.js order (id after dateCreated) and "key: " for empty values.
+    wiki_js = (
+        "title: The Silver Rule\ndescription: \npublished: true\n"
+        "date: 2026-01-19T16:43:16.523Z\ntags: actions, morality\n"
+        "editor: markdown\ndateCreated: 2025-11-25T16:55:17.534Z\n"
+        "id: 8582b05972564e37a3cc9efbbfe6dc13\nbacklink: true\nlock: false"
+    )
+    data, changed = yaml_to_dict(wiki_js)
+    assert changed is False
+    assert dict_to_yaml(data) == f"---\n{wiki_js}\n---"
 
 
 def test_dict_to_yaml_writes_none_as_empty_value() -> None:
-    assert dict_to_yaml({"description": None}) == "---\ndescription:\n---"
+    assert dict_to_yaml({"description": None}) == "---\ndescription: \n---"
 
 
 def test_dict_to_yaml_does_not_wrap_long_values() -> None:
@@ -163,10 +181,50 @@ def test_dict_to_yaml_empty_dict() -> None:
     assert dict_to_yaml({}) == "---\n---"
 
 
-def test_dict_to_yaml_requotes_strings_with_colons() -> None:
-    # Documented PyYAML limitation: quoting style may change, value does not.
-    data, _ = yaml_to_dict('title: "Hello: world"')
-    assert "title: 'Hello: world'" in dict_to_yaml(data)
+def test_dict_to_yaml_new_values_use_pyyaml_quoting() -> None:
+    assert "title: 'Hello: world'" in dict_to_yaml({"title": "Hello: world"})
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        'title: "Hello: world"',
+        "description:",
+        "description: ",
+        "tags: Dynamic Systems, Data Science, ",
+        "title: trailing space ",
+        "published: true",
+    ],
+)
+def test_unchanged_lines_are_kept_exactly_as_written(line: str) -> None:
+    original = f"id: x\n{line}\nbacklink: true\nlock: false"
+    data, _ = yaml_to_dict(original)
+    assert dict_to_yaml(data, original) == f"---\n{original}\n---"
+
+
+def test_changed_value_is_rewritten() -> None:
+    original = 'id: x\ntitle: "Old"'
+    data, _ = yaml_to_dict(original)
+    assert dict_to_yaml({**data, "title": "New"}, original) == (
+        "---\nid: x\ntitle: New\nbacklink: true\nlock: false\n---"
+    )
+
+
+def test_multiline_values_are_dumped_not_copied() -> None:
+    original = "id: x\ntags:\n  - a\n  - b"
+    data, _ = yaml_to_dict(original)
+    assert dict_to_yaml(data, original).startswith(
+        "---\nid: x\ntags:\n- a\n- b\n"
+    )
+
+
+def test_pull_yaml_keeps_inconsistent_spacing_per_file() -> None:
+    text = (
+        "---\nid: x\ndescription:\ntags: \nbacklink: true\nlock: false\n---\nB"
+    )
+    body, yaml_text, _, changed = pull_yaml(text)
+    assert changed is False
+    assert yaml_text + "\n" + body == text
 
 
 def test_dict_to_yaml_does_not_mutate_input() -> None:
@@ -194,3 +252,14 @@ def test_pull_yaml_page_without_front_matter_gets_one() -> None:
     assert changed is True
     assert yaml_text.startswith("---\nid: ")
     assert data["backlink"] is True
+
+
+def test_flow_list_split_over_lines_is_dumped() -> None:
+    original = "id: x\ntags: [a,\n  b]\nbacklink: true\nlock: false"
+    data, _ = yaml_to_dict(original)
+    assert data["tags"] == ["a", "b"]
+    assert "tags:\n- a\n- b" in dict_to_yaml(data, original)
+
+
+def test_yaml_splitter_allows_trailing_spaces_on_delimiters() -> None:
+    assert yaml_splitter("---  \nid: x\n--- \nbody") == ("id: x", "body")

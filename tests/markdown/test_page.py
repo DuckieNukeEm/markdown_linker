@@ -7,11 +7,12 @@ import pytest
 from backlinks.front_matter import FrontMatterError
 from backlinks.markdown import Page, link_finder
 
+# Wiki.js writes empty values as "key: " (trailing space).
 FRONT = """\
 ---
 id: page-one-id
 title: Page One
-description:
+description:{space}
 published: true
 date: 2024-01-01T12:34:56.789Z
 tags: a, b, c, a and b, d
@@ -20,7 +21,9 @@ dateCreated: 2023-12-31T08:00:00.000Z
 backlink: true
 lock: false
 ---
-"""
+""".format(
+    space=" "
+)
 
 BODY = """\
 # Page One
