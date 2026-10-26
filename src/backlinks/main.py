@@ -45,6 +45,17 @@ def run(
     types = tuple(t.lower() for t in backlink_file_types)
     with SQLlite(db_path) as database:
         page_db = PageDB(database)
+        page_db.save_config(
+            {
+                "ROOT_DIR": root,
+                "SQLLIGHT_DB_PATH": str(db_path),
+                "MARKDOWN_LIST": list(markdown_list or []),
+                "VALIDATE_DATABASE": validate_database,
+                "DELETED_LIST": list(deleted_list or []),
+                "BACKLINK_FILE_TYPES": list(types),
+                "DRY_RUN": dry_run,
+            }
+        )
         files = [] if validate_database else list(markdown_list or [])
         book = Book(files or _default_files(root, types), root)
         book.populate()

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -210,6 +211,15 @@ class PageDB:
 
     def pull_strand_rows(self, relative_paths: Sequence[str]) -> list[Row]:
         return self._in(STRAND_QUERY, relative_paths, "paths")
+
+    def save_config(self, values: Mapping[str, Any]) -> None:
+        """Store each value as JSON under its key, replacing older values."""
+        for key, value in values.items():
+            self.db.update("config", {"key": key, "value": json.dumps(value)})
+
+    def load_config(self) -> dict[str, Any]:
+        """The config table with values decoded from JSON."""
+        return {k: json.loads(v) for k, v in self.db.read_config().items()}
 
     def commit(self) -> None:
         self.db.commit()

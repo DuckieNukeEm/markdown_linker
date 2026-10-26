@@ -353,3 +353,39 @@ def test_locked_page_keeps_backlink_after_source_drops_link(wiki: Wiki) -> None:
     wiki.write("/a.md", page_text("a", "Alpha", "No links now.\n"))
     wiki.run()
     assert wiki.read("/b.md") == locked
+
+
+# ---------------------------------------------------------------------------
+# config
+# ---------------------------------------------------------------------------
+
+
+def config(wiki: Wiki) -> dict:
+    with SQLlite(wiki.db) as database:
+        return PageDB(database).load_config()
+
+
+def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
+    wiki.run(markdown_list=["/a.md"], backlink_file_types=(".md", ".html"))
+    assert config(wiki) == {
+        "ROOT_DIR": str(wiki.root.resolve()),
+        "SQLLIGHT_DB_PATH": str(wiki.db),
+        "MARKDOWN_LIST": ["/a.md"],
+        "VALIDATE_DATABASE": False,
+        "DELETED_LIST": [],
+        "BACKLINK_FILE_TYPES": [".md", ".html"],
+        "DRY_RUN": False,
+    }
+
+
+def test_next_run_overwrites_config(wiki: Wiki) -> None:
+    wiki.run(markdown_list=["/a.md"])
+    wiki.run(validate_database=True)
+    stored = config(wiki)
+    assert stored["MARKDOWN_LIST"] == []
+    assert stored["VALIDATE_DATABASE"] is True
+
+
+def test_dry_run_does_not_store_config(wiki: Wiki) -> None:
+    wiki.run(dry_run=True)
+    assert config(wiki) == {}

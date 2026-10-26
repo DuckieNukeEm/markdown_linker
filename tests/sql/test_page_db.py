@@ -217,3 +217,10 @@ def test_commit_persists(tmp_path: Path) -> None:
     database.close()
     with SQLlite(path) as reopened:
         assert len(PageDB(reopened).pull_md()) == 1
+
+
+def test_save_config_stores_json_and_overwrites(page_db: PageDB) -> None:
+    page_db.save_config({"A": [1, "x"], "B": True})
+    page_db.save_config({"B": False})
+    assert page_db.db.read_config() == {"A": '[1, "x"]', "B": "false"}
+    assert page_db.load_config() == {"A": [1, "x"], "B": False}

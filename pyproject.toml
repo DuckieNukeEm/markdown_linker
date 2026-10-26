@@ -20,7 +20,7 @@ license-files = ["LICEN[CS]E*"]
 dependencies = ["PyYAML>=6"]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "black", "isort", "flake8"]
+dev = ["pytest", "pytest-cov", "black==25.11.0", "isort", "flake8"]
 
 [project.scripts]
 backlinks = "backlinks.main:cli"
