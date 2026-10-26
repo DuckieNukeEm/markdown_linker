@@ -1,0 +1,153 @@
+"""The set of open pages for one run."""
+
+from __future__ import annotations
+
+import logging
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Optional
+
+from backlinks.front_matter import FrontMatterError
+from backlinks.markdown import Page
+from backlinks.sql import PageDB
+from backlinks.utils import format_abs_path, format_rel_path
+
+log = logging.getLogger(__name__)
+
+
+class DuplicateIdError(RuntimeError):
+    """Two or more pages share a front matter id; the run must stop."""
+
+
+def _text(value: Any) -> Optional[str]:
+    return None if value is None else str(value)
+
+
+@dataclass
+class Book:
+    """Pages keyed by wiki-root path (``binding``)."""
+
+    files: Sequence[str]
+    root_dir: str
+    binding: dict[str, Page] = field(default_factory=dict)
+    skipped: list[str] = field(default_factory=list)
+
+    def populate(self) -> None:
+        """Open every file in ``files``; pages with bad YAML are skipped."""
+        for file in self.files:
+            self._open(format_rel_path(file, self.root_dir))
+
+    def _open(self, rel_path: str) -> Optional[Page]:
+        try:
+            page = Page.load(rel_path, self.root_dir)
+        except FrontMatterError as exc:
+            log.warning("skipping page with invalid front matter: %s", exc)
+            self.skipped.append(rel_path)
+            return None
+        if page.locked and page.need_update:
+            log.warning(
+                "skipping locked page missing id/backlink/lock: %s "
+                "(add them or unlock it)",
+                rel_path,
+            )
+            self.skipped.append(rel_path)
+            return None
+        self.binding[page.rel_path] = page
+        return page
+
+    def pages(self) -> list[Page]:
+        return list(self.binding.values())
+
+    def by_id(self, unique_id: str) -> Optional[Page]:
+        return next(
+            (p for p in self.binding.values() if p.unique_id == unique_id),
+            None,
+        )
+
+    def get_page(self, key: str) -> Optional[Page]:
+        """Page by unique id or path, opening (and binding) it if needed.
+
+        Returns None if the key matches no open page and no file on disk.
+        Raises DuplicateIdError if a newly opened page reuses an open id.
+        """
+        page = self.by_id(key)
+        if page:
+            return page
+        rel_path = format_rel_path(key, self.root_dir)
+        if rel_path in self.binding:
+            return self.binding[rel_path]
+        if not Path(format_abs_path(rel_path, self.root_dir)).is_file():
+            return None
+        page = self._open(rel_path)
+        if page:
+            self.check_ids()
+        return page
+
+    def pre_weave(
+        self, unique_ids: Optional[Iterable[str]] = None
+    ) -> dict[str, dict[str, str]]:
+        """{unique id: {link path: link title}} as found on disk."""
+        wanted = set(unique_ids) if unique_ids else None
+        return {
+            page.unique_id: dict(page.links)
+            for page in self.binding.values()
+            if wanted is None or page.unique_id in wanted
+        }
+
+    def save_updates(self, dry_run: bool = False) -> list[str]:
+        """Write every page that needs it; return their paths."""
+        changed = [
+            p for p in self.binding.values() if p.need_update and not p.locked
+        ]
+        for page in changed:
+            if dry_run:
+                log.info("would update %s", page.rel_path)
+            else:
+                page.save_to_disk()
+                log.info("updated %s", page.rel_path)
+        return [page.rel_path for page in changed]
+
+    def check_ids(self) -> None:
+        """Raise DuplicateIdError listing every id used by 2+ pages."""
+        paths_by_id: dict[str, list[str]] = defaultdict(list)
+        for page in self.binding.values():
+            paths_by_id[page.unique_id].append(page.rel_path)
+        duplicates = {i: p for i, p in paths_by_id.items() if len(p) > 1}
+        if duplicates:
+            detail = "; ".join(
+                f"{uid}: {', '.join(sorted(paths))}"
+                for uid, paths in sorted(duplicates.items())
+            )
+            raise DuplicateIdError(f"duplicate page ids: {detail}")
+
+    def validate(self, page_db: PageDB) -> None:
+        """Bring md_tracker in line with the open pages."""
+        for page in self.binding.values():
+            rows = page_db.pull_md([page.unique_id])
+            row = rows[0] if rows else None
+            if row is None or _row_differs(row, page):
+                page_db.update_md(
+                    page.unique_id,
+                    page.rel_path,
+                    _text(page.front_matter.get("title")),
+                    _text(page.front_matter.get("dateCreated")),
+                    page.front_matter.get("tags"),
+                )
+            elif _counts_differ(row, page):
+                page_db.add_counts([page.unique_id])
+
+
+def _row_differs(row: dict[str, Any], page: Page) -> bool:
+    return (
+        row["file_path"] != page.rel_path
+        or row["title"] != _text(page.front_matter.get("title"))
+        or row["tags"] != _text(page.front_matter.get("tags"))
+    )
+
+
+def _counts_differ(row: dict[str, Any], page: Page) -> bool:
+    return row["links_nbr"] != page.links_count() or row[
+        "backlinks_nbr"
+    ] != page.links_count(backlinks=True)

@@ -1,0 +1,219 @@
+"""Tests for backlinks.sql.PageDB."""
+
+from pathlib import Path
+
+import pytest
+
+from backlinks.sql import PageDB, SQLlite
+
+
+@pytest.fixture
+def page_db(tmp_path: Path):
+    database = SQLlite(tmp_path / "wiki.db")
+    yield PageDB(database)
+    database.close()
+
+
+def add_page(page_db: PageDB, uid: str, path: str, title: str = "") -> None:
+    page_db.update_md(uid, path, title or uid.upper(), "2024-01-01", "a, b")
+
+
+def link(page_db: PageDB, source: str, target: str, backlink: bool = False):
+    page_db.update_links(source, target, backlink, False, "Valid")
+
+
+# ---------------------------------------------------------------------------
+# md_tracker
+# ---------------------------------------------------------------------------
+
+
+def test_update_md_creates_record(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md", "Alpha")
+    (row,) = page_db.pull_md(["a"])
+    assert row["file_path"] == "/a.md"
+    assert row["title"] == "Alpha"
+    assert row["tags"] == "a, b"
+    assert row["creation_datetime"] == "2024-01-01"
+    assert row["update_datetime"]
+    assert (row["links_nbr"], row["backlinks_nbr"]) == (0, 0)
+
+
+def test_update_md_without_creation_date_uses_now(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", None, "")
+    assert page_db.pull_md(["a"])[0]["creation_datetime"]
+
+
+def test_update_md_updates_existing_record(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md", "Alpha")
+    add_page(page_db, "a", "/moved/a.md", "Alpha 2")
+    rows = page_db.pull_md()
+    assert len(rows) == 1
+    assert rows[0]["file_path"] == "/moved/a.md"
+    assert rows[0]["title"] == "Alpha 2"
+
+
+def test_update_md_stores_tags_as_text(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", "2024", 2024)
+    assert page_db.pull_md(["a"])[0]["tags"] == "2024"
+
+
+def test_pull_md_by_id_or_path(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    add_page(page_db, "b", "/b.md")
+    add_page(page_db, "c", "/c.md")
+    ids = {row["unique_id"] for row in page_db.pull_md(["a", "/c.md"])}
+    assert ids == {"a", "c"}
+
+
+def test_pull_md_empty_returns_whole_table(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    add_page(page_db, "b", "/b.md")
+    assert len(page_db.pull_md([])) == 2
+    assert len(page_db.pull_md(None)) == 2
+
+
+def test_delete_md_by_path(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    page_db.delete_md("/a.md")
+    assert page_db.pull_md() == []
+
+
+def test_add_counts(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    link(page_db, "a", "/b.md")
+    link(page_db, "a", "/c.md")
+    link(page_db, "a", "/d.md", backlink=True)
+    page_db.add_counts(["a"])
+    row = page_db.pull_md(["a"])[0]
+    assert (row["links_nbr"], row["backlinks_nbr"]) == (2, 1)
+
+
+# ---------------------------------------------------------------------------
+# linkage
+# ---------------------------------------------------------------------------
+
+
+def test_update_links_creates_and_resolves_target_id(page_db: PageDB) -> None:
+    add_page(page_db, "b", "/b.md")
+    link(page_db, "a", "/b.md#section")
+    (row,) = page_db.db.read("linkage")
+    assert row["target_id"] == "b"
+    assert row["status"] == "Valid"
+    assert row["is_backlink"] == 0
+
+
+def test_update_links_unknown_target_has_null_id(page_db: PageDB) -> None:
+    page_db.update_links("a", "https://x.org", False, False, "https")
+    assert page_db.db.read("linkage")[0]["target_id"] is None
+
+
+def test_update_links_updates_existing_row(page_db: PageDB) -> None:
+    page_db.update_links("a", "/b.md", False, False, "Broken")
+    add_page(page_db, "b", "/b.md")
+    page_db.update_links("a", "/b.md", False, True, "Valid")
+    (row,) = page_db.db.read("linkage")
+    assert (row["status"], row["can_backlink"], row["target_id"]) == (
+        "Valid",
+        1,
+        "b",
+    )
+
+
+def test_update_links_link_and_backlink_are_separate_rows(
+    page_db: PageDB,
+) -> None:
+    link(page_db, "a", "/b.md")
+    link(page_db, "a", "/b.md", backlink=True)
+    assert len(page_db.db.read("linkage")) == 2
+
+
+def test_update_links_delete(page_db: PageDB) -> None:
+    link(page_db, "a", "/b.md")
+    link(page_db, "a", "/b.md", backlink=True)
+    page_db.update_links("a", "/b.md", True, False, "Valid", delete=True)
+    (row,) = page_db.db.read("linkage")
+    assert row["is_backlink"] == 0
+
+
+def test_update_links_delete_missing_is_noop(page_db: PageDB) -> None:
+    page_db.update_links("a", "/b.md", False, False, "Valid", delete=True)
+    assert page_db.db.read("linkage") == []
+
+
+def test_pull_links(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md", "Alpha")
+    add_page(page_db, "b", "/b.md", "Beta")
+    link(page_db, "a", "/b.md")
+    link(page_db, "a", "https://x.org")
+    link(page_db, "a", "/z.md", backlink=True)
+    assert page_db.pull_links(["a"]) == {
+        "a": {"/b.md": "Beta", "https://x.org": None}
+    }
+
+
+def test_pull_backlinks(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md", "Alpha")
+    add_page(page_db, "b", "/b.md", "Beta")
+    link(page_db, "b", "/a.md", backlink=True)  # b's backlinks list a
+    assert page_db.pull_backlinks(["a"]) == {"a": {"/b.md": "Beta"}}
+
+
+# ---------------------------------------------------------------------------
+# weave / strand queries
+# ---------------------------------------------------------------------------
+
+
+def test_pull_weave_rows_returns_links_and_backlinks_with_source_path(
+    page_db: PageDB,
+) -> None:
+    add_page(page_db, "a", "/a.md")
+    add_page(page_db, "b", "/b.md")
+    link(page_db, "a", "/b.md")  # A links to B
+    link(page_db, "b", "/a.md", backlink=True)  # B's backlinks list A
+    rows = page_db.pull_weave_rows(["a"])
+    links = [r for r in rows if r["is_backlink"] == 0]
+    backs = [r for r in rows if r["is_backlink"] == 1]
+    assert [(r["unique_id"], r["source_to_target_link"]) for r in links] == [
+        ("a", "/b.md")
+    ]
+    assert [(r["unique_id"], r["file_path"]) for r in backs] == [("a", "/b.md")]
+
+
+def test_pull_weave_rows_skips_pages_without_links(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    assert page_db.pull_weave_rows(["a"]) == []
+
+
+def test_pull_strand_rows_for_deleted_file(page_db: PageDB) -> None:
+    add_page(page_db, "d", "/d.md")
+    add_page(page_db, "x", "/x.md")
+    link(page_db, "d", "/x.md")  # D links to X
+    link(page_db, "d", "/y.md", backlink=True)  # D's own backlinks
+    link(page_db, "x", "/d.md", backlink=True)  # X's backlinks list D
+    rows = page_db.pull_strand_rows(["/d.md"])
+    got = {
+        (r["file_path"], r["source_to_target_link"], r["is_backlink"])
+        for r in rows
+    }
+    assert got == {
+        ("/d.md", "/x.md", 0),
+        ("/d.md", "/y.md", 1),
+        ("/x.md", "/d.md", 1),
+    }
+
+
+def test_queries_with_no_ids_return_empty(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    link(page_db, "a", "/b.md")
+    assert page_db.pull_weave_rows([]) == []
+    assert page_db.pull_links([]) == {}
+
+
+def test_commit_persists(tmp_path: Path) -> None:
+    path = tmp_path / "wiki.db"
+    database = SQLlite(path)
+    PageDB(database).update_md("a", "/a.md", "A", None, None)
+    PageDB(database).commit()
+    database.close()
+    with SQLlite(path) as reopened:
+        assert len(PageDB(reopened).pull_md()) == 1

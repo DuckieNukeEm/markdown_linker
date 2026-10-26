@@ -1,0 +1,192 @@
+"""A single wiki page: its front matter, body links and backlinks section."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from backlinks.front_matter import FrontMatterError, pull_yaml
+from backlinks.markdown.code import mask_code
+from backlinks.utils import format_abs_path, format_rel_path
+from backlinks.utils.paths import PathLike
+
+# [title](target) where target is <anything> or a run of non-space chars
+# with balanced parentheses, optionally followed by a "tooltip".
+LINK_REGEX = re.compile(
+    r"\[([^\]]+)\]\(\s*"
+    r"(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))"
+    r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
+)
+BACKLINKS_REGEX = re.compile(r"^# Backlinks[ \t]*(?:\r?\n|\Z)", re.M)
+# The backlinks section runs until the next top-level heading or end of file.
+NEXT_SECTION_REGEX = re.compile(r"^# ", re.M)
+BACKLINKS_HEADER = "# Backlinks\n\n"
+BACKLINK_ITEM = "- [{title}]({path})"
+
+
+def _empty_content() -> dict[str, str]:
+    return {"yaml": "", "core": "", "backlinks": ""}
+
+
+def link_finder(text: str) -> dict[str, str]:
+    """Return {path: title} for every [title](path) link in ``text``.
+
+    Links inside code (fenced or inline) are ignored and a trailing tooltip
+    (``[t](/a.md "hover")``) is dropped from the path.
+    """
+    return {
+        angled or bare: title
+        for title, angled, bare in LINK_REGEX.findall(mask_code(text))
+    }
+
+
+def _is_true(value: Any) -> bool:
+    return value is True or str(value).strip().lower() == "true"
+
+
+def _is_false(value: Any) -> bool:
+    return value is False or str(value).strip().lower() == "false"
+
+
+def _link_target(path: str) -> str:
+    """Wrap ``path`` in <> when it would not survive as a bare link target."""
+    return f"<{path}>" if any(ch.isspace() for ch in path) else path
+
+
+@dataclass
+class Page:
+    """One markdown file. Build with ``Page.load``."""
+
+    path: str
+    root_dir: str
+    rel_path: str = ""
+    links: dict[str, str] = field(default_factory=dict)
+    backlinks: dict[str, str] = field(default_factory=dict)
+    need_update: bool = False
+    content: dict[str, str] = field(default_factory=_empty_content)
+    front_matter: dict[str, Any] = field(default_factory=dict)
+    unique_id: str = ""
+
+    @classmethod
+    def load(cls, path: PathLike, root_dir: PathLike) -> Page:
+        """Read and parse the page at ``path`` (absolute or wiki-root).
+
+        Raises FrontMatterError (with the page path) if its YAML is invalid.
+        """
+        page = cls(path=str(path), root_dir=str(root_dir))
+        page.relative_maker()
+        page.read_markdown()
+        page.get_yaml()
+        page.generate_unique_id()
+        page.split_backlinks()
+        page.populate_links()
+        page.backlink_finder()
+        return page
+
+    @property
+    def locked(self) -> bool:
+        """``lock: true`` pages are read-only: the tool never writes them."""
+        return _is_true(self.front_matter.get("lock"))
+
+    @property
+    def accepts_backlinks(self) -> bool:
+        """False when the page opts out with ``backlink: false``."""
+        return not _is_false(self.front_matter.get("backlink", True))
+
+    @property
+    def links_path(self) -> list[str]:
+        return list(self.links)
+
+    @property
+    def backlinks_path(self) -> list[str]:
+        return list(self.backlinks)
+
+    def relative_maker(self) -> None:
+        self.rel_path = format_rel_path(self.path, self.root_dir)
+        self.path = format_abs_path(self.rel_path, self.root_dir)
+
+    def read_markdown(self) -> None:
+        with open(self.path, encoding="utf-8", newline="") as handle:
+            self.content["core"] = handle.read()
+
+    def write_markdown(self, text: str) -> None:
+        with open(self.path, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+
+    def get_yaml(self) -> None:
+        try:
+            body, yaml_text, data, changed = pull_yaml(self.content["core"])
+        except FrontMatterError as exc:
+            raise FrontMatterError(f"{self.rel_path}: {exc}") from exc
+        self.content["core"] = body
+        self.content["yaml"] = yaml_text
+        self.front_matter = data
+        self.need_update = self.need_update or changed
+
+    def generate_unique_id(self) -> None:
+        self.unique_id = str(self.front_matter["id"])
+
+    def split_backlinks(self) -> tuple[str, str]:
+        """Move the backlinks section out of the core text.
+
+        Text after the section (a later top-level heading) stays in core.
+        """
+        text = self.content["core"]
+        searchable = mask_code(text, inline=False)
+        header = BACKLINKS_REGEX.search(searchable)
+        if not header:
+            return text, ""
+        after = NEXT_SECTION_REGEX.search(searchable, header.end())
+        end = after.start() if after else len(text)
+        self.content["core"] = text[: header.start()] + text[end:]
+        self.content["backlinks"] = text[header.start() : end]
+        return self.content["core"], self.content["backlinks"]
+
+    def populate_links(self) -> None:
+        self.links = link_finder(self.content["core"])
+
+    def backlink_finder(self) -> None:
+        self.backlinks = link_finder(self.content["backlinks"])
+
+    def _link_dict(self, backlink: bool) -> dict[str, str]:
+        return self.backlinks if backlink else self.links
+
+    def link_add(self, path: str, header: str, backlink: bool = False) -> None:
+        """Add (or retitle) a link; ``path`` is normalised to wiki-root form.
+
+        Only marks the page for saving if something actually changed.
+        """
+        links = self._link_dict(backlink)
+        key = format_rel_path(path, self.root_dir)
+        if links.get(key) != header or key not in links:
+            links[key] = header
+            self.need_update = True
+
+    def link_del(self, key: str, backlink: bool = False) -> None:
+        """Remove a link if present; a missing key changes nothing."""
+        links = self._link_dict(backlink)
+        if key in links:
+            del links[key]
+            self.need_update = True
+
+    def create_backlink_section(self) -> str:
+        """Render BACKLINKS (sorted by title) into content['backlinks']."""
+        items = sorted(
+            BACKLINK_ITEM.format(title=title, path=_link_target(path))
+            for path, title in self.backlinks.items()
+        )
+        section = BACKLINKS_HEADER + "\n".join(items) + "\n" if items else ""
+        self.content["backlinks"] = section
+        return section
+
+    def save_to_disk(self) -> None:
+        section = self.create_backlink_section()
+        core = self.content["core"]
+        if section:
+            core = core.rstrip("\r\n") + "\n\n" + section
+        self.write_markdown(self.content["yaml"] + "\n" + core)
+        self.need_update = False
+
+    def links_count(self, backlinks: bool = False) -> int:
+        return len(self._link_dict(backlinks))

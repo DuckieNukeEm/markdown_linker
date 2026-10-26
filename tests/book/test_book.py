@@ -1,0 +1,135 @@
+"""Tests for backlinks.book.Book."""
+
+from pathlib import Path
+
+import pytest
+
+from backlinks.book import Book, DuplicateIdError
+from backlinks.sql import PageDB, SQLlite
+
+
+def page_text(uid: str, title: str, body: str = "", tags: str = "t") -> str:
+    return (
+        f"---\nid: {uid}\ntitle: {title}\ntags: {tags}\n"
+        f"backlink: true\nlock: false\n---\n{body}"
+    )
+
+
+def write(root: Path, rel: str, text: str) -> str:
+    path = root / rel.lstrip("/")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
+@pytest.fixture
+def wiki(tmp_path: Path) -> Path:
+    root = tmp_path / "wiki"
+    write(root, "/a.md", page_text("a", "Alpha", "[B](/b.md)\n"))
+    write(root, "/b.md", page_text("b", "Beta"))
+    return root
+
+
+@pytest.fixture
+def page_db(tmp_path: Path):
+    database = SQLlite(tmp_path / "wiki.db")
+    yield PageDB(database)
+    database.close()
+
+
+def test_populate_binds_pages_by_wiki_path(wiki: Path) -> None:
+    book = Book([str(wiki / "a.md"), "/b.md"], str(wiki))
+    book.populate()
+    assert sorted(book.binding) == ["/a.md", "/b.md"]
+
+
+def test_populate_skips_bad_front_matter(wiki: Path) -> None:
+    write(wiki, "/bad.md", "---\ntags: a: b\n---\n")
+    book = Book(["/a.md", "/bad.md"], str(wiki))
+    book.populate()
+    assert list(book.binding) == ["/a.md"]
+    assert book.skipped == ["/bad.md"]
+
+
+def test_get_page_by_id_path_and_unopened_file(wiki: Path) -> None:
+    book = Book(["/a.md"], str(wiki))
+    book.populate()
+    assert book.get_page("a").rel_path == "/a.md"
+    assert book.get_page("/a.md").unique_id == "a"
+    opened = book.get_page("/b.md")
+    assert opened.unique_id == "b"
+    assert "/b.md" in book.binding
+
+
+def test_get_page_missing_returns_none(wiki: Path) -> None:
+    book = Book([], str(wiki))
+    assert book.get_page("/nope.md") is None
+
+
+def test_check_ids_raises_on_duplicates(wiki: Path) -> None:
+    write(wiki, "/copy.md", page_text("a", "Copy"))
+    book = Book(["/a.md", "/copy.md"], str(wiki))
+    book.populate()
+    with pytest.raises(DuplicateIdError, match="a: /a.md, /copy.md"):
+        book.check_ids()
+
+
+def test_get_page_raises_when_opened_page_duplicates_id(wiki: Path) -> None:
+    write(wiki, "/copy.md", page_text("a", "Copy"))
+    book = Book(["/a.md"], str(wiki))
+    book.populate()
+    with pytest.raises(DuplicateIdError):
+        book.get_page("/copy.md")
+
+
+def test_pre_weave_maps_ids_to_links(wiki: Path) -> None:
+    book = Book(["/a.md", "/b.md"], str(wiki))
+    book.populate()
+    assert book.pre_weave() == {"a": {"/b.md": "B"}, "b": {}}
+    assert book.pre_weave(["b"]) == {"b": {}}
+
+
+def test_save_updates_writes_only_changed_pages(wiki: Path) -> None:
+    book = Book(["/a.md", "/b.md"], str(wiki))
+    book.populate()
+    book.get_page("b").link_add("/a.md", "Alpha", backlink=True)
+    assert book.save_updates() == ["/b.md"]
+    assert "- [Alpha](/a.md)" in (wiki / "b.md").read_text()
+    assert book.save_updates() == []
+
+
+def test_save_updates_dry_run_writes_nothing(wiki: Path) -> None:
+    book = Book(["/b.md"], str(wiki))
+    book.populate()
+    before = (wiki / "b.md").read_text()
+    book.get_page("b").link_add("/a.md", "Alpha", backlink=True)
+    assert book.save_updates(dry_run=True) == ["/b.md"]
+    assert (wiki / "b.md").read_text() == before
+
+
+def test_validate_creates_and_updates_md_tracker(
+    wiki: Path, page_db: PageDB
+) -> None:
+    book = Book(["/a.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    (row,) = page_db.pull_md(["a"])
+    assert (row["file_path"], row["title"], row["tags"]) == (
+        "/a.md",
+        "Alpha",
+        "t",
+    )
+    book.get_page("a").front_matter["title"] = "Alpha 2"
+    book.validate(page_db)
+    assert page_db.pull_md(["a"])[0]["title"] == "Alpha 2"
+
+
+def test_validate_refreshes_counts_when_only_counts_differ(
+    wiki: Path, page_db: PageDB
+) -> None:
+    book = Book(["/a.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    page_db.update_links("a", "/b.md", False, False, "Valid")
+    book.validate(page_db)
+    assert page_db.pull_md(["a"])[0]["links_nbr"] == 1

@@ -1,0 +1,129 @@
+"""Thin SQLite wrapper with generic, identifier-validated table access."""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Sequence
+from pathlib import Path
+from typing import Any, Optional, Union
+
+from backlinks.sql.schema import COLUMNS, CREATE_STATEMENTS, KEYS
+from backlinks.utils.paths import PathLike
+
+Row = dict[str, Any]
+Records = Union[str, int, Sequence[Any], None]
+Extra = Optional[tuple[str, Sequence[Any]]]
+
+
+def _dict_row(cursor: sqlite3.Cursor, row: tuple) -> Row:
+    return {col[0]: value for col, value in zip(cursor.description, row)}
+
+
+def placeholders(count: int) -> str:
+    return ", ".join("?" * count)
+
+
+class SQLlite:
+    """Connection to the backlinks database. Writes need ``commit()``."""
+
+    def __init__(self, db_path: PathLike) -> None:
+        self.path = Path(db_path)
+        if not self.path.is_absolute():
+            raise ValueError(f"SQLLIGHT_DB_PATH must be absolute: {db_path}")
+        self.conn = self.connect()
+        self.init_db()
+        self.commit()
+
+    def __enter__(self) -> SQLlite:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def connect(self) -> sqlite3.Connection:
+        # Default isolation level: implicit transactions, i.e. no autocommit.
+        conn = sqlite3.connect(self.path)
+        conn.row_factory = _dict_row
+        return conn
+
+    def init_db(self) -> None:
+        for statement in CREATE_STATEMENTS:
+            self.conn.execute(statement)
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def sql(self, query: str, params: Sequence[Any] = ()) -> list[Row]:
+        """Run any SQL with bound parameters and return the rows."""
+        return self.conn.execute(query, params).fetchall()
+
+    def read(
+        self,
+        table: str,
+        column: Optional[str] = None,
+        records: Records = None,
+        extra: Extra = None,
+    ) -> list[Row]:
+        """Rows of ``table`` where ``column`` matches ``records``.
+
+        ``records`` may be a single value or a list; empty means every row.
+        ``extra`` is an additional ``(sql_condition, params)`` pair.
+        """
+        _check(table)
+        conditions, params = [], []
+        if column is not None and records not in (None, "", [], ()):
+            _check(table, [column])
+            values = [records] if isinstance(records, (str, int)) else records
+            conditions.append(f"{column} in ({placeholders(len(values))})")
+            params.extend(values)
+        if extra:
+            conditions.append(f"({extra[0]})")
+            params.extend(extra[1])
+        where = f" where {' and '.join(conditions)}" if conditions else ""
+        return self.sql(f"select * from {table}{where} order by rowid", params)
+
+    def write(self, table: str, data: Row) -> None:
+        """Insert one row."""
+        _check(table, data)
+        columns = ", ".join(data)
+        self.sql(
+            f"insert into {table} ({columns}) values ({placeholders(len(data))})",
+            list(data.values()),
+        )
+
+    def delete(self, table: str, column: str, value: Any) -> None:
+        """Delete rows where ``column = value``."""
+        _check(table, [column])
+        self.sql(f"delete from {table} where {column} = ?", [value])
+
+    def update(self, table: str, data: Row) -> None:
+        """Insert the row, or replace it if its key already exists."""
+        _check(table, data)
+        keys = KEYS[table]
+        changes = [c for c in data if c not in keys]
+        action = (
+            "do update set " + ", ".join(f"{c} = excluded.{c}" for c in changes)
+            if changes
+            else "do nothing"
+        )
+        self.sql(
+            f"insert into {table} ({', '.join(data)}) "
+            f"values ({placeholders(len(data))}) "
+            f"on conflict ({', '.join(keys)}) {action}",
+            list(data.values()),
+        )
+
+    def read_config(self) -> dict[str, Any]:
+        return {row["key"]: row["value"] for row in self.read("config")}
+
+
+def _check(table: str, columns: Sequence[str] = ()) -> None:
+    """Reject identifiers that are not part of the schema (SQL injection)."""
+    if table not in COLUMNS:
+        raise ValueError(f"unknown table: {table!r}")
+    unknown = [c for c in columns if c not in COLUMNS[table]]
+    if unknown:
+        raise ValueError(f"unknown column(s) for {table}: {unknown!r}")

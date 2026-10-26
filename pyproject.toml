@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "markdown_linker"
 version = "0.0.1"
@@ -11,12 +15,32 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
 ]
-license = "MIT"
+license = "GPL-3.0-or-later"
 license-files = ["LICEN[CS]E*"]
+dependencies = ["PyYAML>=6"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "black", "isort", "flake8"]
+
+[project.scripts]
+backlinks = "backlinks.main:cli"
 
 [project.urls]
-Homepage = "https://github.com/pypa/sampleproject"
-Issues = "https://github.com/pypa/sampleproject/issues"
+Homepage = "https://github.com/DuckieNukeEm/markdown_linker"
+Issues = "https://github.com/DuckieNukeEm/markdown_linker/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["backlinks*"]
+exclude = ["backlinks.bck*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+omit = ["src/backlinks/bck/*"]
+
 [tool.black]
 line-length = 80
 [tool.isort]

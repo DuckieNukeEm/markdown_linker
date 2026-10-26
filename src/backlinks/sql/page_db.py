@@ -1,0 +1,215 @@
+"""Page-level queries on top of SQLlite. Nothing here commits implicitly."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, Optional
+
+from backlinks.sql.sqlite import Row, SQLlite, placeholders
+
+# Links a page points to, plus backlinks that point at it. For a backlink
+# row, unique_id is the page it points at and file_path is the page whose
+# backlinks section holds it (the linkage source).
+WEAVE_QUERY = """
+select mt.unique_id, mt.file_path, li.*
+from md_tracker mt
+join linkage li on mt.unique_id = li.source_id and li.is_backlink = 0
+where mt.unique_id in ({ids})
+union all
+select mt.unique_id, src.file_path, li.*
+from md_tracker mt
+join linkage li on mt.unique_id = li.target_id and li.is_backlink = 1
+join md_tracker src on li.source_id = src.unique_id
+where mt.unique_id in ({ids})
+"""
+
+# Everything a deleted file owns (its links and its own backlinks section),
+# plus backlinks in other pages that point at it.
+STRAND_QUERY = """
+select mt.unique_id, mt.file_path, li.*
+from md_tracker mt
+join linkage li on mt.unique_id = li.source_id
+where mt.file_path in ({paths})
+union all
+select mt.unique_id, mt.file_path, li.*
+from md_tracker mt
+join linkage li on mt.unique_id = li.source_id and li.is_backlink = 1
+where li.source_to_target_link in ({paths})
+"""
+
+UPSERT_MD = """
+insert into md_tracker
+    (unique_id, file_path, title, creation_datetime, update_datetime, tags)
+values (?, ?, ?, coalesce(?, ?), ?, ?)
+on conflict (unique_id) do update set
+    file_path = excluded.file_path,
+    title = excluded.title,
+    tags = excluded.tags,
+    update_datetime = excluded.update_datetime,
+    creation_datetime = coalesce(?, md_tracker.creation_datetime)
+"""
+
+UPSERT_LINK = """
+insert into linkage (source_id, source_to_target_link, target_id, status,
+                     is_backlink, can_backlink, update_datetime)
+values (?, ?, (select unique_id from md_tracker where file_path = ?), ?, ?, ?, ?)
+on conflict (source_id, source_to_target_link, is_backlink) do update set
+    target_id = excluded.target_id,
+    status = excluded.status,
+    can_backlink = excluded.can_backlink,
+    update_datetime = excluded.update_datetime
+"""
+
+DELETE_LINK = """
+delete from linkage
+where source_id = ? and source_to_target_link = ? and is_backlink = ?
+"""
+
+ADD_COUNTS = """
+update md_tracker set
+    links_nbr = (select count(*) from linkage
+                 where source_id = md_tracker.unique_id and is_backlink = 0),
+    backlinks_nbr = (select count(*) from linkage
+                     where source_id = md_tracker.unique_id and is_backlink = 1)
+where unique_id in ({ids})
+"""
+
+PULL_LINKS = """
+select li.source_id as page_id, li.source_to_target_link as path, mt.title
+from linkage li left join md_tracker mt on mt.unique_id = li.target_id
+where li.is_backlink = 0 and li.source_id in ({ids})
+order by li.rowid
+"""
+
+PULL_BACKLINKS = """
+select li.target_id as page_id, src.file_path as path, src.title
+from linkage li join md_tracker src on src.unique_id = li.source_id
+where li.is_backlink = 1 and li.target_id in ({ids})
+order by li.rowid
+"""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _file_part(link: str) -> str:
+    return link.split("#", 1)[0].split("?", 1)[0]
+
+
+def _group(rows: list[Row]) -> dict[str, dict[str, Optional[str]]]:
+    grouped: dict[str, dict[str, Optional[str]]] = {}
+    for row in rows:
+        grouped.setdefault(row["page_id"], {})[row["path"]] = row["title"]
+    return grouped
+
+
+@dataclass
+class PageDB:
+    """Queries the rest of the package uses; call ``commit()`` to persist."""
+
+    db: SQLlite
+
+    def _in(self, query: str, values: Sequence[str], name: str) -> list[Row]:
+        if not values:
+            return []
+        marks = placeholders(len(values))
+        params = list(values) * query.count("{" + name + "}")
+        return self.db.sql(query.format(**{name: marks}), params)
+
+    def pull_md(self, keys: Optional[Sequence[str]] = None) -> list[Row]:
+        """md_tracker rows matching unique ids or file paths; all if empty."""
+        if not keys:
+            return self.db.read("md_tracker")
+        marks = placeholders(len(keys))
+        return self.db.sql(
+            f"select * from md_tracker where unique_id in ({marks}) "
+            f"or file_path in ({marks}) order by rowid",
+            [*keys, *keys],
+        )
+
+    def update_md(
+        self,
+        markdown_id: str,
+        relative_filepath: str,
+        title: Optional[str],
+        creation_date: Optional[str],
+        tags: Any,
+    ) -> None:
+        """Create or update a page's md_tracker row, then refresh counts.
+
+        ``creation_date`` comes from the YAML; if absent the existing value
+        is kept, or now is used for a new row.
+        """
+        now = _now()
+        created = None if creation_date in (None, "") else str(creation_date)
+        tag_text = None if tags is None else str(tags)
+        self.db.sql(
+            UPSERT_MD,
+            [markdown_id, relative_filepath, title, created, now, now]
+            + [tag_text, created],
+        )
+        self.add_counts([markdown_id])
+
+    def add_counts(self, unique_ids: Sequence[str]) -> None:
+        self._in(ADD_COUNTS, unique_ids, "ids")
+
+    def delete_md(self, relative_path: str) -> None:
+        self.db.delete("md_tracker", "file_path", relative_path)
+
+    def update_links(
+        self,
+        source_id: str,
+        source_to_target_link: str,
+        is_backlink: bool,
+        can_backlink: bool,
+        status: str,
+        delete: bool = False,
+    ) -> None:
+        """Create/update one linkage row, or delete it when ``delete``.
+
+        target_id is resolved from md_tracker by the link's file path.
+        """
+        key = [source_id, source_to_target_link, int(is_backlink)]
+        if delete:
+            self.db.sql(DELETE_LINK, key)
+            return
+        self.db.sql(
+            UPSERT_LINK,
+            [
+                source_id,
+                source_to_target_link,
+                _file_part(source_to_target_link),
+            ]
+            + [status, int(is_backlink), int(can_backlink), _now()],
+        )
+
+    def delete_backlinks(self, source_id: str) -> None:
+        """Delete every backlink row held by page ``source_id``."""
+        self.db.sql(
+            "delete from linkage where source_id = ? and is_backlink = 1",
+            [source_id],
+        )
+
+    def pull_links(
+        self, unique_ids: Sequence[str]
+    ) -> dict[str, dict[str, Optional[str]]]:
+        """{page id: {target path: target title}} for regular links."""
+        return _group(self._in(PULL_LINKS, unique_ids, "ids"))
+
+    def pull_backlinks(
+        self, unique_ids: Sequence[str]
+    ) -> dict[str, dict[str, Optional[str]]]:
+        """{page id: {source path: source title}} for backlinks to the page."""
+        return _group(self._in(PULL_BACKLINKS, unique_ids, "ids"))
+
+    def pull_weave_rows(self, unique_ids: Sequence[str]) -> list[Row]:
+        return self._in(WEAVE_QUERY, unique_ids, "ids")
+
+    def pull_strand_rows(self, relative_paths: Sequence[str]) -> list[Row]:
+        return self._in(STRAND_QUERY, relative_paths, "paths")
+
+    def commit(self) -> None:
+        self.db.commit()

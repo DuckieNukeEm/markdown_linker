@@ -1,0 +1,355 @@
+"""End-to-end runs of backlinks.main.run against a temporary wiki."""
+
+from pathlib import Path
+
+import pytest
+
+from backlinks.book import DuplicateIdError
+from backlinks.main import cli, run
+from backlinks.sql import PageDB, SQLlite
+
+
+def page_text(
+    uid: str, title: str, body: str = "", backlink: bool = True
+) -> str:
+    flag = "true" if backlink else "false"
+    return (
+        f"---\nid: {uid}\ntitle: {title}\ntags: t\n"
+        f"backlink: {flag}\nlock: false\n---\n{body}"
+    )
+
+
+class Wiki:
+    def __init__(self, tmp_path: Path) -> None:
+        self.root = tmp_path / "wiki"
+        self.root.mkdir()
+        self.db = tmp_path / "wiki.db"
+
+    def write(self, rel: str, text: str) -> Path:
+        path = self.root / rel.lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def read(self, rel: str) -> str:
+        return (self.root / rel.lstrip("/")).read_text(encoding="utf-8")
+
+    def run(self, **kwargs) -> list[str]:
+        return run(str(self.root), str(self.db), **kwargs)
+
+    def linkage(self) -> set[tuple]:
+        with SQLlite(self.db) as database:
+            return {
+                (r["source_id"], r["source_to_target_link"], r["is_backlink"])
+                for r in database.read("linkage")
+            }
+
+    def tracker(self) -> dict[str, dict]:
+        with SQLlite(self.db) as database:
+            return {r["unique_id"]: r for r in PageDB(database).pull_md()}
+
+
+@pytest.fixture
+def wiki(tmp_path: Path) -> Wiki:
+    w = Wiki(tmp_path)
+    w.write("/a.md", page_text("a", "Alpha", "See [Beta](/b.md).\n"))
+    w.write("/b.md", page_text("b", "Beta", "Just text.\n"))
+    return w
+
+
+BETA_WITH_BACKLINK = page_text("b", "Beta", "Just text.\n") + (
+    "\n# Backlinks\n\n- [Alpha](/a.md)\n"
+)
+
+
+def test_first_run_adds_backlink_and_records_links(wiki: Wiki) -> None:
+    assert wiki.run() == ["/b.md"]
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.linkage() == {("a", "/b.md", 0), ("b", "/a.md", 1)}
+    tracker = wiki.tracker()
+    assert tracker["a"]["links_nbr"] == 1
+    assert tracker["b"]["backlinks_nbr"] == 1
+
+
+def test_second_run_changes_nothing(wiki: Wiki) -> None:
+    wiki.run()
+    before = (wiki.read("/a.md"), wiki.read("/b.md"))
+    assert wiki.run() == []
+    assert (wiki.read("/a.md"), wiki.read("/b.md")) == before
+
+
+def test_removed_link_removes_backlink(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/a.md", page_text("a", "Alpha", "No links now.\n"))
+    assert wiki.run() == ["/b.md"]
+    assert "# Backlinks" not in wiki.read("/b.md")
+    assert wiki.linkage() == set()
+
+
+def test_stale_backlink_already_in_file_is_removed(wiki: Wiki) -> None:
+    # Left over from the old tool: c is listed, but c does not link to b.
+    wiki.write("/c.md", page_text("c", "Gamma", "nothing\n"))
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Gamma](/c.md)\n")
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_backlink_to_missing_page_is_removed(wiki: Wiki) -> None:
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Ghost](/ghost.md)\n")
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_broken_image_and_external_links_get_no_backlinks(wiki: Wiki) -> None:
+    wiki.write("/img.png", "png")
+    body = "[x](/missing.md) ![i](/img.png) [w](https://x.org) [B](/b.md)\n"
+    wiki.write("/a.md", page_text("a", "Alpha", body))
+    wiki.run()
+    assert not (wiki.root / "missing.md").exists()
+    assert wiki.read("/img.png") == "png"
+    assert {(s, link) for s, link, back in wiki.linkage() if not back} == {
+        ("a", "/missing.md"),
+        ("a", "/img.png"),
+        ("a", "https://x.org"),
+        ("a", "/b.md"),
+    }
+
+
+def test_status_updates_when_broken_link_is_fixed(wiki: Wiki) -> None:
+    wiki.write("/a.md", page_text("a", "Alpha", "[C](/c.md)\n"))
+    wiki.run()
+    wiki.write("/c.md", page_text("c", "Gamma"))
+    wiki.run()
+    assert "- [Alpha](/a.md)" in wiki.read("/c.md")
+
+
+def test_anchor_link_creates_backlink(wiki: Wiki) -> None:
+    wiki.write("/a.md", page_text("a", "Alpha", "[B](/b.md#part)\n"))
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_target_with_backlink_false_gets_none(wiki: Wiki) -> None:
+    wiki.write("/b.md", page_text("b", "Beta", "Just text.\n", backlink=False))
+    wiki.run()
+    assert "# Backlinks" not in wiki.read("/b.md")
+
+
+def test_html_target_only_when_type_allowed(wiki: Wiki) -> None:
+    wiki.write("/p.html", page_text("p", "Page"))
+    wiki.write("/a.md", page_text("a", "Alpha", "[P](/p.html)\n"))
+    wiki.run()
+    assert "# Backlinks" not in wiki.read("/p.html")
+    wiki.run(backlink_file_types=(".md", ".html"))
+    assert "- [Alpha](/a.md)" in wiki.read("/p.html")
+
+
+def test_deleted_list_cleans_up(wiki: Wiki) -> None:
+    wiki.run()
+    (wiki.root / "a.md").unlink()
+    wiki.run(deleted_list=["/a.md"])
+    assert "# Backlinks" not in wiki.read("/b.md")
+    assert "a" not in wiki.tracker()
+    assert wiki.linkage() == set()
+
+
+def test_validate_database_finds_deleted_file(wiki: Wiki) -> None:
+    wiki.run()
+    (wiki.root / "a.md").unlink()
+    wiki.run(validate_database=True)
+    assert "# Backlinks" not in wiki.read("/b.md")
+    assert set(wiki.tracker()) == {"b"}
+
+
+def test_validate_database_handles_moved_file(wiki: Wiki) -> None:
+    wiki.run()
+    (wiki.root / "a.md").rename(wiki.root / "sub.md")
+    wiki.run(validate_database=True)
+    assert wiki.read("/b.md").endswith("- [Alpha](/sub.md)\n")
+    assert wiki.tracker()["a"]["file_path"] == "/sub.md"
+
+
+def test_duplicate_ids_stop_the_run_before_any_write(wiki: Wiki) -> None:
+    wiki.write("/copy.md", page_text("a", "Copy", "[B](/b.md)\n"))
+    before = wiki.read("/b.md")
+    with pytest.raises(DuplicateIdError):
+        wiki.run()
+    assert wiki.read("/b.md") == before
+
+
+def test_bad_front_matter_page_is_skipped(wiki: Wiki) -> None:
+    wiki.write("/bad.md", "---\ntags: a: b\n---\n[B](/b.md)\n")
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/bad.md") == "---\ntags: a: b\n---\n[B](/b.md)\n"
+
+
+def test_page_without_id_gets_one(wiki: Wiki) -> None:
+    wiki.write("/new.md", "# New\n\n[B](/b.md)\n")
+    wiki.run()
+    text = wiki.read("/new.md")
+    assert text.startswith("---\nid: ")
+    assert "- [New](/new.md)" not in wiki.read("/b.md")  # no title -> path
+    assert "(/new.md)" in wiki.read("/b.md")
+
+
+def test_dry_run_writes_no_files_and_no_database(wiki: Wiki) -> None:
+    before = (wiki.read("/a.md"), wiki.read("/b.md"))
+    assert wiki.run(dry_run=True) == ["/b.md"]
+    assert (wiki.read("/a.md"), wiki.read("/b.md")) == before
+    assert wiki.linkage() == set()
+
+
+def test_markdown_list_limits_pages_but_opens_targets(wiki: Wiki) -> None:
+    assert wiki.run(markdown_list=["/a.md"]) == ["/b.md"]
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_external_link_in_backlinks_section_is_dropped(wiki: Wiki) -> None:
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Web](https://x.org)\n")
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_old_backlink_without_leading_slash_is_normalised(wiki: Wiki) -> None:
+    wiki.write(
+        "/b.md",
+        page_text("b", "Beta", "Just text.\n")
+        + "\n# Backlinks\n\n- [Alpha](a.md)\n",
+    )
+    wiki.run()
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert ("b", "/a.md", 1) in wiki.linkage()
+
+
+def test_self_link_gets_no_backlink(wiki: Wiki) -> None:
+    wiki.write("/a.md", page_text("a", "Alpha", "[me](/a.md)\n"))
+    wiki.run()
+    assert "# Backlinks" not in wiki.read("/a.md")
+
+
+def test_renamed_title_updates_backlink_text(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/a.md", page_text("a", "Alpha Prime", "See [Beta](/b.md).\n"))
+    assert wiki.run() == ["/b.md"]
+    assert wiki.read("/b.md").endswith("- [Alpha Prime](/a.md)\n")
+
+
+def test_deleted_page_with_its_own_backlinks_cleans_up(wiki: Wiki) -> None:
+    wiki.write("/c.md", page_text("c", "Gamma", "[A](/a.md)\n"))
+    wiki.run()  # a's backlinks now list c
+    (wiki.root / "a.md").unlink()
+    wiki.run(deleted_list=["/a.md"])
+    assert {link for _, link, _ in wiki.linkage()} == {"/a.md"}  # c's link
+    assert "a" not in wiki.tracker()
+
+
+def test_cli_runs_and_reports(wiki: Wiki) -> None:
+    assert cli([str(wiki.root), str(wiki.db), "-q"]) == 0
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_cli_dry_run(wiki: Wiki) -> None:
+    before = wiki.read("/b.md")
+    assert cli([str(wiki.root), str(wiki.db), "--dry-run"]) == 0
+    assert wiki.read("/b.md") == before
+
+
+def test_cli_duplicate_ids_exit_code(wiki: Wiki) -> None:
+    wiki.write("/copy.md", page_text("a", "Copy"))
+    assert cli([str(wiki.root), str(wiki.db)]) == 2
+
+
+def test_cli_validate_deleted_and_types(wiki: Wiki) -> None:
+    wiki.run()
+    (wiki.root / "a.md").unlink()
+    args = [str(wiki.root), str(wiki.db), "--validate-database"]
+    assert cli(args + ["--deleted", "/a.md", "--types", ".md"]) == 0
+    assert "# Backlinks" not in wiki.read("/b.md")
+
+
+# ---------------------------------------------------------------------------
+# lock / backlink flags
+# ---------------------------------------------------------------------------
+
+
+def flagged(uid: str, title: str, body: str = "", **flags: str) -> str:
+    values = {"backlink": "true", "lock": "false", **flags}
+    return (
+        f"---\nid: {uid}\ntitle: {title}\ntags: t\n"
+        f"backlink: {values['backlink']}\nlock: {values['lock']}\n---\n{body}"
+    )
+
+
+def test_locked_page_never_gets_backlinks(wiki: Wiki) -> None:
+    locked = flagged("b", "Beta", "Just text.\n", lock="true")
+    wiki.write("/b.md", locked)
+    assert wiki.run() == []
+    assert wiki.read("/b.md") == locked
+    assert ("a", "/b.md", 0) in wiki.linkage()
+    assert ("b", "/a.md", 1) not in wiki.linkage()
+
+
+def test_locked_page_keeps_stale_backlinks(wiki: Wiki) -> None:
+    locked = flagged("b", "Beta", "x\n", lock="true") + (
+        "\n# Backlinks\n\n- [Ghost](/ghost.md)\n"
+    )
+    wiki.write("/b.md", locked)
+    wiki.run()
+    assert wiki.read("/b.md") == locked
+
+
+def test_locked_page_missing_id_is_skipped(wiki: Wiki) -> None:
+    text = "---\ntitle: Locked\nlock: true\n---\n[B](/b.md)\n"
+    wiki.write("/l.md", text)
+    wiki.run()
+    assert wiki.read("/l.md") == text
+    assert "(/l.md)" not in wiki.read("/b.md")
+
+
+def test_locked_source_page_still_creates_backlinks(wiki: Wiki) -> None:
+    wiki.write(
+        "/a.md", flagged("a", "Alpha", "See [Beta](/b.md).\n", lock="true")
+    )
+    assert wiki.run() == ["/b.md"]
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_locked_page_untouched_when_linked_page_deleted(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/b.md", BETA_WITH_BACKLINK.replace("lock: false", "lock: true"))
+    before = wiki.read("/b.md")
+    (wiki.root / "a.md").unlink()
+    wiki.run(deleted_list=["/a.md"])
+    assert wiki.read("/b.md") == before
+
+
+def test_backlink_false_removes_existing_backlinks(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write(
+        "/b.md", BETA_WITH_BACKLINK.replace("backlink: true", "backlink: false")
+    )
+    assert wiki.run() == ["/b.md"]
+    assert (
+        wiki.read("/b.md")
+        == flagged("b", "Beta", "Just text.\n", backlink="false") + "\n"
+    )
+    assert ("b", "/a.md", 1) not in wiki.linkage()
+    assert wiki.run() == []
+
+
+def test_backlink_false_and_locked_is_untouched(wiki: Wiki) -> None:
+    text = BETA_WITH_BACKLINK.replace("backlink: true", "backlink: false")
+    text = text.replace("lock: false", "lock: true")
+    wiki.write("/b.md", text)
+    wiki.run()
+    assert wiki.read("/b.md") == text
+
+
+def test_locked_page_keeps_backlink_after_source_drops_link(wiki: Wiki) -> None:
+    wiki.run()
+    locked = BETA_WITH_BACKLINK.replace("lock: false", "lock: true")
+    wiki.write("/b.md", locked)
+    wiki.write("/a.md", page_text("a", "Alpha", "No links now.\n"))
+    wiki.run()
+    assert wiki.read("/b.md") == locked

@@ -1,0 +1,254 @@
+"""Keep linkage and every page's backlinks section in step with the links.
+
+``weave`` works in three passes:
+
+1. record backlinks that already exist in page files (left by an earlier run
+   or the old tool), dropping any that point at a missing page;
+2. ``plan_weave`` compares each page's links with the stored linkage rows and
+   returns what to add, update and delete (pure, no side effects);
+3. ``apply_weave`` makes those changes in the pages and the database.
+
+Nothing here writes files or commits; ``main`` does both once at the end.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from pathlib import PurePosixPath
+from typing import Any, Optional
+
+from backlinks.book import Book
+from backlinks.markdown import Page
+from backlinks.sql import PageDB
+from backlinks.utils import BROKEN, VALID, check_if_exists, format_rel_path
+
+log = logging.getLogger(__name__)
+
+DEFAULT_BACKLINK_FILE_TYPES = (".md",)
+
+
+@dataclass(frozen=True)
+class LinkRow:
+    """A regular link row to create/update in linkage."""
+
+    source_id: str
+    link: str
+    status: str
+    can_backlink: bool
+
+
+@dataclass(frozen=True)
+class Backlink:
+    """A backlink: ``target_path``'s page should list ``source``."""
+
+    source_id: str
+    target_path: str
+
+
+@dataclass(frozen=True)
+class StaleBacklink:
+    """A stored backlink that should go: page at ``page_path`` lists
+    ``link`` in its backlinks section; ``page_id`` owns the linkage row."""
+
+    page_id: str
+    page_path: str
+    link: str
+
+
+@dataclass(frozen=True)
+class WeavePlan:
+    upsert_links: tuple[LinkRow, ...] = ()
+    delete_links: tuple[tuple[str, str], ...] = ()
+    backlinks: tuple[Backlink, ...] = ()
+    stale_backlinks: tuple[StaleBacklink, ...] = ()
+
+
+def _file_part(link: str) -> str:
+    return link.split("#", 1)[0].split("?", 1)[0]
+
+
+def target_path(link: str, root_dir: str) -> Optional[str]:
+    """Wiki-root path a link points at, or None for URLs / anchors."""
+    status, _ = check_if_exists(link, root_dir)
+    if status not in (VALID, BROKEN):
+        return None
+    return format_rel_path(_file_part(link), root_dir)
+
+
+def _eligible(
+    link: str, status: str, source: Page, root_dir: str, types: Sequence[str]
+) -> Optional[str]:
+    """Target path if this link should produce a backlink, else None."""
+    if status != VALID:
+        return None
+    target = target_path(link, root_dir)
+    if target is None or target == source.rel_path:
+        return None
+    return target if PurePosixPath(target).suffix.lower() in types else None
+
+
+def _title(page: Page) -> str:
+    return str(page.front_matter.get("title") or page.rel_path)
+
+
+# ---------------------------------------------------------------------------
+# pass 1: existing backlinks in files
+# ---------------------------------------------------------------------------
+
+
+def record_existing_backlinks(book: Book, page_db: PageDB) -> None:
+    """Store every backlink found in a page file; drop dead or odd ones.
+
+    Paths are normalised to wiki-root form (old files may lack the '/').
+    Locked pages are left alone; pages with ``backlink: false`` lose all
+    their backlinks.
+    """
+    for page in book.pages():
+        if page.locked:
+            continue
+        if not page.accepts_backlinks:
+            _clear_backlinks(page, page_db)
+            continue
+        for link, title in list(page.backlinks.items()):
+            status, _ = check_if_exists(link, book.root_dir)
+            normal = target_path(link, book.root_dir)
+            if status != VALID or normal is None:
+                log.info(
+                    "%s: dropping backlink to missing %s", page.rel_path, link
+                )
+                page.link_del(link, backlink=True)
+                continue
+            if normal != link:
+                page.link_del(link, backlink=True)
+                page.link_add(normal, title, backlink=True)
+            page_db.update_links(page.unique_id, normal, True, False, VALID)
+
+
+def _clear_backlinks(page: Page, page_db: PageDB) -> None:
+    for link in list(page.backlinks):
+        page.link_del(link, backlink=True)
+    page_db.delete_backlinks(page.unique_id)
+
+
+# ---------------------------------------------------------------------------
+# pass 2: plan
+# ---------------------------------------------------------------------------
+
+
+def plan_weave(
+    book: Book,
+    wanted: dict[str, dict[str, str]],
+    rows: Iterable[dict[str, Any]],
+    backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
+) -> WeavePlan:
+    """Diff the links on disk (``wanted``) against stored ``rows``."""
+    rows = list(rows)
+    link_rows = {
+        (r["unique_id"], r["source_to_target_link"]): r
+        for r in rows
+        if not r["is_backlink"]
+    }
+    back_rows = [r for r in rows if r["is_backlink"]]
+    stored_backs = {(r["unique_id"], r["file_path"]) for r in back_rows}
+
+    upserts, backlinks, wanted_backs = [], [], set()
+    for uid, links in wanted.items():
+        source = book.by_id(uid)
+        for link in links:
+            status, _ = check_if_exists(link, book.root_dir)
+            target = _eligible(
+                link, status, source, book.root_dir, backlink_file_types
+            )
+            row = link_rows.get((uid, link))
+            if (
+                row is None
+                or row["status"] != status
+                or bool(row["can_backlink"]) != bool(target)
+            ):
+                upserts.append(LinkRow(uid, link, status, bool(target)))
+            if target:
+                wanted_backs.add((uid, target))
+                if (uid, target) not in stored_backs:
+                    backlinks.append(Backlink(uid, target))
+
+    deletes = tuple(
+        key for key in link_rows if key[1] not in wanted.get(key[0], {})
+    )
+    stale = tuple(
+        StaleBacklink(
+            r["source_id"], r["file_path"], r["source_to_target_link"]
+        )
+        for r in back_rows
+        if (r["unique_id"], r["file_path"]) not in wanted_backs
+    )
+    return WeavePlan(
+        tuple(upserts), deletes, tuple(dict.fromkeys(backlinks)), stale
+    )
+
+
+# ---------------------------------------------------------------------------
+# pass 3: apply
+# ---------------------------------------------------------------------------
+
+
+def apply_weave(plan: WeavePlan, book: Book, page_db: PageDB) -> None:
+    for row in plan.upsert_links:
+        page_db.update_links(
+            row.source_id, row.link, False, row.can_backlink, row.status
+        )
+    for source_id, link in plan.delete_links:
+        page_db.update_links(source_id, link, False, False, "", delete=True)
+    for backlink in plan.backlinks:
+        _add_backlink(backlink, book, page_db)
+    for stale in plan.stale_backlinks:
+        page = book.get_page(stale.page_path)
+        if page and page.locked:
+            continue  # leave the locked file and its row as they are
+        if page:
+            page.link_del(stale.link, backlink=True)
+        page_db.update_links(
+            stale.page_id, stale.link, True, False, "", delete=True
+        )
+
+
+def _add_backlink(backlink: Backlink, book: Book, page_db: PageDB) -> None:
+    source = book.by_id(backlink.source_id)
+    target = book.get_page(backlink.target_path)
+    if (
+        source is None
+        or target is None
+        or target.locked
+        or not target.accepts_backlinks
+    ):
+        return
+    target.link_add(source.rel_path, _title(source), backlink=True)
+    page_db.update_links(target.unique_id, source.rel_path, True, False, VALID)
+
+
+def refresh_backlink_titles(book: Book) -> None:
+    """Keep backlink titles current for pages that are already open."""
+    titles = {page.rel_path: _title(page) for page in book.pages()}
+    for page in book.pages():
+        if page.locked:
+            continue
+        for link, title in list(page.backlinks.items()):
+            if link in titles and titles[link] != title:
+                page.link_add(link, titles[link], backlink=True)
+
+
+def weave(
+    book: Book,
+    page_db: PageDB,
+    backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
+) -> WeavePlan:
+    """Sync linkage and backlinks sections for every page in ``book``."""
+    types = tuple(t.lower() for t in backlink_file_types)
+    record_existing_backlinks(book, page_db)
+    wanted = book.pre_weave()
+    rows = page_db.pull_weave_rows(list(wanted))
+    plan = plan_weave(book, wanted, rows, types)
+    apply_weave(plan, book, page_db)
+    refresh_backlink_titles(book)
+    return plan
