@@ -208,3 +208,7 @@ cython_debug/
 marimo/_static/
 marimo/_lsp/
 __marimo__/
+
+# Local test wiki (its own git repo) and the database built from it
+tests/Wiki/
+tests/backlinks.db

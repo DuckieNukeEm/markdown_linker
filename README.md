@@ -33,6 +33,7 @@ Or let the helper script create a `.venv` for you:
 |---|---|
 | `FILES` | Pages to process. Default: every `.md` file under `WIKI_ROOT` (hidden folders such as `.git` are skipped). |
 | `--validate-database` | Process every page and clean up pages that are in the database but gone from disk (deleted or moved). |
+| `--change-only` | Only process pages modified since the last run finished (`LAST_UPDATE` in the `config` table; all pages if the database is empty). Ignored with `--validate-database`. Does not detect deleted pages. |
 | `--deleted PATH ...` | Pages that were deleted or moved away (their old paths). |
 | `--types EXT ...` | File types allowed to receive a backlinks section. Default `.md`. |
 | `--dry-run` | Report which pages would change; write no files and no database rows. |

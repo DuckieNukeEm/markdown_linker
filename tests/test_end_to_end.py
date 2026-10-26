@@ -1,11 +1,13 @@
 """End-to-end runs of backlinks.main.run against a temporary wiki."""
 
+import os
+import time
 from pathlib import Path
 
 import pytest
 
 from backlinks.book import DuplicateIdError
-from backlinks.main import cli, run
+from backlinks.main import cli, run, select_files
 from backlinks.sql import PageDB, SQLlite
 
 
@@ -367,7 +369,9 @@ def config(wiki: Wiki) -> dict:
 
 def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
     wiki.run(markdown_list=["/a.md"], backlink_file_types=(".md", ".html"))
-    assert config(wiki) == {
+    stored = config(wiki)
+    assert isinstance(stored.pop("LAST_UPDATE"), str)
+    assert stored == {
         "ROOT_DIR": str(wiki.root.resolve()),
         "SQLLIGHT_DB_PATH": str(wiki.db),
         "MARKDOWN_LIST": ["/a.md"],
@@ -375,6 +379,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         "DELETED_LIST": [],
         "BACKLINK_FILE_TYPES": [".md", ".html"],
         "DRY_RUN": False,
+        "CHANGE_ONLY": False,
     }
 
 
@@ -389,3 +394,107 @@ def test_next_run_overwrites_config(wiki: Wiki) -> None:
 def test_dry_run_does_not_store_config(wiki: Wiki) -> None:
     wiki.run(dry_run=True)
     assert config(wiki) == {}
+
+
+# ---------------------------------------------------------------------------
+# change only
+# ---------------------------------------------------------------------------
+
+
+def age(path: Path, seconds: float) -> None:
+    """Shift a file's modification time by ``seconds`` from now."""
+    stamp = time.time() + seconds
+    os.utime(path, (stamp, stamp))
+
+
+def age_all(wiki: Wiki, seconds: float) -> None:
+    for path in wiki.root.rglob("*.md"):
+        age(path, seconds)
+
+
+def test_change_only_processes_only_newer_files(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/c.md", page_text("c", "Gamma", "[A](/a.md)\n"))
+    # b holds a stale backlink a full run would fix; it is old, so untouched.
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Ghost](/ghost.md)\n")
+    age_all(wiki, -3600)
+    age(wiki.root / "c.md", 3600)
+    assert wiki.run(change_only=True) == ["/a.md"]
+    assert "- [Gamma](/c.md)" in wiki.read("/a.md")
+    assert "Ghost" in wiki.read("/b.md")
+
+
+def test_change_only_with_nothing_newer_does_nothing(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Ghost](/ghost.md)\n")
+    age_all(wiki, -3600)
+    assert wiki.run(change_only=True) == []
+    assert "Ghost" in wiki.read("/b.md")
+
+
+def test_change_only_on_empty_database_processes_everything(wiki: Wiki) -> None:
+    assert wiki.run(change_only=True) == ["/b.md"]
+
+
+def test_change_only_filters_given_markdown_list(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/c.md", page_text("c", "Gamma", "[A](/a.md)\n"))
+    wiki.write("/d.md", page_text("d", "Delta", "[A](/a.md)\n"))
+    age_all(wiki, -3600)
+    age(wiki.root / "c.md", 3600)
+    age(wiki.root / "d.md", 3600)
+    wiki.run(markdown_list=["/c.md", "/b.md"], change_only=True)
+    assert "- [Gamma](/c.md)" in wiki.read("/a.md")
+    assert "Delta" not in wiki.read("/a.md")
+
+
+def test_validate_database_overrides_change_only(wiki: Wiki) -> None:
+    wiki.run()
+    wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Ghost](/ghost.md)\n")
+    age_all(wiki, -3600)
+    wiki.run(change_only=True, validate_database=True)
+    assert "Ghost" not in wiki.read("/b.md")
+
+
+def test_change_only_is_stored_in_config(wiki: Wiki) -> None:
+    wiki.run(change_only=True)
+    assert config(wiki)["CHANGE_ONLY"] is True
+
+
+def test_cli_change_only(wiki: Wiki) -> None:
+    wiki.run()
+    age_all(wiki, -3600)
+    assert cli([str(wiki.root), str(wiki.db), "--change-only", "-q"]) == 0
+    assert config(wiki)["CHANGE_ONLY"] is True
+
+
+def selected(wiki: Wiki, **kwargs) -> list[str]:
+    with SQLlite(wiki.db) as database:
+        return select_files(
+            PageDB(database), str(wiki.root.resolve()), (".md",), **kwargs
+        )
+
+
+def test_pages_saved_by_a_run_are_not_changed_for_the_next(wiki: Wiki) -> None:
+    assert wiki.run() == ["/b.md"]  # writes b after stamping its rows
+    assert selected(wiki, change_only=True) == []
+
+
+def test_page_edited_after_run_is_selected(wiki: Wiki) -> None:
+    wiki.run()
+    path = wiki.root / "a.md"
+    age(path, 5)
+    assert selected(wiki, change_only=True) == [str(path)]
+
+
+def test_last_update_is_stamped_last(wiki: Wiki) -> None:
+    wiki.run()
+    with SQLlite(wiki.db) as database:
+        page_db = PageDB(database)
+        stamp = page_db.last_update()
+        newest_row = max(
+            r["update_datetime"]
+            for r in page_db.pull_md() + database.read("linkage")
+        )
+    assert stamp.isoformat() > newest_row
+    assert stamp.timestamp() >= (wiki.root / "b.md").stat().st_mtime

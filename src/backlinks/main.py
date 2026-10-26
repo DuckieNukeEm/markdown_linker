@@ -5,12 +5,13 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 from backlinks.book import Book, DuplicateIdError
 from backlinks.sql import PageDB, SQLlite
-from backlinks.utils import list_files
+from backlinks.utils import format_abs_path, format_rel_path, list_files
 from backlinks.weave import (
     DEFAULT_BACKLINK_FILE_TYPES,
     remove_md,
@@ -29,6 +30,38 @@ def _default_files(root: str, types: Sequence[str]) -> list[str]:
     return list_files(root, root, is_markdown=True, is_html=wants_html)
 
 
+def _modified_after(path: str, root: str, cutoff: datetime) -> bool:
+    file = Path(format_abs_path(format_rel_path(path, root), root))
+    return file.is_file() and file.stat().st_mtime > cutoff.timestamp()
+
+
+def select_files(
+    page_db: PageDB,
+    root: str,
+    types: Sequence[str],
+    markdown_list: Optional[Sequence[str]] = None,
+    validate_database: bool = False,
+    change_only: bool = False,
+) -> list[str]:
+    """Pages to open for this run.
+
+    VALIDATE_DATABASE: every page under root. Otherwise ``markdown_list``
+    (default: every page under root); with CHANGE_ONLY, only those modified
+    after PageDB.last_update() (all of them if the database is empty).
+    """
+    if validate_database:
+        return _default_files(root, types)
+    files = list(markdown_list or []) or _default_files(root, types)
+    cutoff = page_db.last_update() if change_only else None
+    if cutoff is None:
+        return files
+    changed = [f for f in files if _modified_after(f, root, cutoff)]
+    log.info(
+        "%d of %d page(s) changed since %s", len(changed), len(files), cutoff
+    )
+    return changed
+
+
 def run(
     root_dir: str,
     db_path: str,
@@ -37,6 +70,7 @@ def run(
     deleted_list: Optional[Sequence[str]] = None,
     backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
     dry_run: bool = False,
+    change_only: bool = False,
 ) -> list[str]:
     """Run one pass and return the wiki paths of pages that were (or, with
     ``dry_run``, would be) rewritten. Raises DuplicateIdError before any
@@ -54,10 +88,13 @@ def run(
                 "DELETED_LIST": list(deleted_list or []),
                 "BACKLINK_FILE_TYPES": list(types),
                 "DRY_RUN": dry_run,
+                "CHANGE_ONLY": change_only,
             }
         )
-        files = [] if validate_database else list(markdown_list or [])
-        book = Book(files or _default_files(root, types), root)
+        files = select_files(
+            page_db, root, types, markdown_list, validate_database, change_only
+        )
+        book = Book(files, root)
         book.populate()
         book.check_ids()
         if validate_database:
@@ -70,6 +107,7 @@ def run(
         book.validate(page_db)  # refresh counts after weave
         changed = book.save_updates(dry_run=dry_run)
         if not dry_run:
+            page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
     return changed
 
@@ -103,6 +141,12 @@ def _parser() -> argparse.ArgumentParser:
         help="file types that may receive a backlinks section (default .md)",
     )
     parser.add_argument(
+        "--change-only",
+        action="store_true",
+        help="only process pages modified since the last run "
+        "(ignored with --validate-database)",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="report what would change; write no files or database rows",
@@ -128,6 +172,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             deleted_list=args.deleted,
             backlink_file_types=args.types,
             dry_run=args.dry_run,
+            change_only=args.change_only,
         )
     except DuplicateIdError as exc:
         log.error("%s", exc)

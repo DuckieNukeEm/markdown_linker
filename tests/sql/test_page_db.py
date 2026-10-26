@@ -224,3 +224,44 @@ def test_save_config_stores_json_and_overwrites(page_db: PageDB) -> None:
     page_db.save_config({"B": False})
     assert page_db.db.read_config() == {"A": '[1, "x"]', "B": "false"}
     assert page_db.load_config() == {"A": [1, "x"], "B": False}
+
+
+def test_last_update_is_none_for_empty_database(page_db: PageDB) -> None:
+    assert page_db.last_update() is None
+
+
+def test_last_update_is_newest_of_both_tables(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    link(page_db, "a", "/b.md")
+    page_db.db.sql(
+        "update md_tracker set update_datetime = ?",
+        ["2030-01-01T00:00:00+00:00"],
+    )
+    page_db.db.sql(
+        "update linkage set update_datetime = ?", ["2031-06-01T00:00:00+00:00"]
+    )
+    assert page_db.last_update().isoformat() == "2031-06-01T00:00:00+00:00"
+    page_db.db.sql(
+        "update md_tracker set update_datetime = ?",
+        ["2032-01-01T00:00:00+00:00"],
+    )
+    assert page_db.last_update().year == 2032
+
+
+def test_last_update_prefers_config_stamp(page_db: PageDB) -> None:
+    add_page(page_db, "a", "/a.md")
+    page_db.db.sql(
+        "update md_tracker set update_datetime = ?",
+        ["2032-01-01T00:00:00+00:00"],
+    )
+    page_db.save_config({"LAST_UPDATE": "2030-05-05T10:00:00.123456+00:00"})
+    assert (
+        page_db.last_update().isoformat() == "2030-05-05T10:00:00.123456+00:00"
+    )
+
+
+def test_stamp_last_update_keeps_microseconds(page_db: PageDB) -> None:
+    page_db.stamp_last_update()
+    stamp = page_db.load_config()["LAST_UPDATE"]
+    assert "." in stamp
+    assert page_db.last_update().isoformat() == stamp

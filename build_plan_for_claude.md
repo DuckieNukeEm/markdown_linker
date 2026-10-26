@@ -289,6 +289,7 @@ It takes the following input
 * MARKDOWN_LIST: a list of paths (Either aboslute or releative to ROOT_DIR) of markdown files to opperate on. Can be empty,
 * VALIDATE_DATABASE: a bool to validate that the database matches what is seen in ROOT_DIR. will set MARKDOWN_LIST to empty.
 * DELETED_LIST: a list of paths to detete
+* CHANGE_ONLY: a bool. If set, pulls the most recent update_datetime from linkage and md_tracker, lists all files under ROOT_DIR (or MARKDOWN_LIST if given), and only processes files modified after that time. If the database is empty, every file is processed. VALIDATE_DATABASE overrides this. As the very last step of a (non dry) run, after all files are written, the current time (to the microsecond) is stored in config as LAST_UPDATE; PageDB.last_update() uses that, falling back to the table timestamps for older databases.
 * BACKLINK_FILE_TYPES: a list of file extensions that are allowed to receive a backlinks section. Defaults to ['.md']. Other types (e.g. '.html', '.txt') can be added explicitly. Links to any other file type (images, pdfs, etc.) are still tracked in linkage, but never get a backlink written into them.
 
 

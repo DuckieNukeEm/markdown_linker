@@ -92,6 +92,9 @@ order by li.rowid
 """
 
 
+LAST_UPDATE = "LAST_UPDATE"
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -211,6 +214,26 @@ class PageDB:
 
     def pull_strand_rows(self, relative_paths: Sequence[str]) -> list[Row]:
         return self._in(STRAND_QUERY, relative_paths, "paths")
+
+    def stamp_last_update(self) -> None:
+        """Record now (to the microsecond) as LAST_UPDATE in config.
+
+        Call after pages are written, so their files are not newer.
+        """
+        self.save_config({LAST_UPDATE: datetime.now(timezone.utc).isoformat()})
+
+    def last_update(self) -> Optional[datetime]:
+        """LAST_UPDATE from config; for databases written before it existed,
+        the newest update_datetime across md_tracker and linkage."""
+        stamp = self.load_config().get(LAST_UPDATE)
+        if stamp:
+            return datetime.fromisoformat(stamp)
+        (row,) = self.db.sql(
+            "select max(stamp) as stamp from ("
+            " select max(update_datetime) as stamp from md_tracker"
+            " union all select max(update_datetime) from linkage)"
+        )
+        return datetime.fromisoformat(row["stamp"]) if row["stamp"] else None
 
     def save_config(self, values: Mapping[str, Any]) -> None:
         """Store each value as JSON under its key, replacing older values."""
