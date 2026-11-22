@@ -244,5 +244,13 @@ class PageDB:
         """The config table with values decoded from JSON."""
         return {k: json.loads(v) for k, v in self.db.read_config().items()}
 
+    def delete_config(self, keys: Sequence[str]) -> list[str]:
+        """Delete ``keys`` from config; return the ones that existed."""
+        existing = self.db.read_config()
+        removed = [key for key in keys if key in existing]
+        for key in removed:
+            self.db.delete("config", "key", key)
+        return removed
+
     def commit(self) -> None:
         self.db.commit()

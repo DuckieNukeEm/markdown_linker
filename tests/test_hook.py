@@ -1,0 +1,126 @@
+"""The pre-commit hook, run against real temporary git repositories."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from backlinks.hook import main
+from backlinks.sql import PageDB, SQLlite
+
+BETA_BACKLINK = "- [Alpha](/a.md)\n"
+
+
+def page(uid: str, title: str, body: str = "") -> str:
+    return (
+        f"---\nid: {uid}\ntitle: {title}\ntags: t\n"
+        f"backlink: true\nlock: false\n---\n{body}"
+    )
+
+
+def git(repo: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout
+
+
+class Repo:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def write(self, rel: str, text: str) -> None:
+        (self.path / rel).write_text(text, encoding="utf-8")
+
+    def read(self, rel: str) -> str:
+        return (self.path / rel).read_text(encoding="utf-8")
+
+    def staged(self) -> set[str]:
+        return set(git(self.path, "diff", "--cached", "--name-only").split())
+
+    def unstaged(self) -> set[str]:
+        return set(git(self.path, "diff", "--name-only").split())
+
+    def tracked(self) -> list[dict]:
+        db = self.path / ".git" / "backlinks.db"
+        if not db.exists():
+            return []
+        with SQLlite(db) as database:
+            return PageDB(database).pull_md()
+
+    def commit(self) -> None:
+        git(self.path, "commit", "-q", "-m", "x")
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    path = tmp_path / "repo"
+    path.mkdir()
+    git(path, "init", "-q")
+    git(path, "config", "user.email", "t@example.com")
+    git(path, "config", "user.name", "t")
+    r = Repo(path)
+    r.write(".backlinks", "SQLLIGHT_DB_PATH: .git/backlinks.db\n")
+    r.write("a.md", page("a", "Alpha", "See [Beta](/b.md).\n"))
+    r.write("b.md", page("b", "Beta", "Just text.\n"))
+    git(path, "add", "a.md", "b.md")
+    monkeypatch.chdir(path)
+    return r
+
+
+def test_staged_link_adds_backlink_and_stages_target(repo: Repo) -> None:
+    assert main([]) == 0
+    assert repo.read("b.md").endswith(BETA_BACKLINK)
+    assert repo.staged() == {"a.md", "b.md"}
+    assert repo.unstaged() == set()
+
+
+def test_deleted_page_is_cleaned_up(repo: Repo) -> None:
+    main([])
+    repo.commit()
+    git(repo.path, "rm", "-q", "a.md")
+    assert main([]) == 0
+    assert "# Backlinks" not in repo.read("b.md")
+    assert "b.md" in repo.staged()
+
+
+def test_renamed_page_moves_backlink(repo: Repo) -> None:
+    main([])
+    repo.commit()
+    git(repo.path, "mv", "a.md", "c.md")
+    assert main([]) == 0
+    assert repo.read("b.md").endswith("- [Alpha](/c.md)\n")
+    assert "(/a.md)" not in repo.read("b.md")
+    assert "b.md" in repo.staged()
+
+
+def test_unstaged_edits_in_rewritten_page_abort(repo: Repo) -> None:
+    edited = page("b", "Beta", "Just text.\nunstaged line\n")
+    repo.write("b.md", edited)
+    assert main([]) == 1
+    assert repo.read("b.md") == edited
+    assert repo.tracked() == []
+
+
+def test_only_non_markdown_staged_is_a_no_op(repo: Repo) -> None:
+    git(repo.path, "reset", "-q")
+    repo.write("notes.txt", "hi")
+    git(repo.path, "add", "notes.txt")
+    assert main([]) == 0
+    assert repo.tracked() == []
+
+
+def test_duplicate_ids_abort(repo: Repo) -> None:
+    repo.write("copy.md", page("a", "Copy"))
+    git(repo.path, "add", "copy.md")
+    assert main([]) == 2
+
+
+def test_missing_dotfile_fails(repo: Repo) -> None:
+    (repo.path / ".backlinks").unlink()
+    assert main([]) == 1
+
+
+def test_help_explains_setup(capsys: pytest.CaptureFixture) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+    assert "GIT PRE-COMMIT HOOK" in capsys.readouterr().out

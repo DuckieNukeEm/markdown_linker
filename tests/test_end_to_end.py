@@ -36,6 +36,10 @@ class Wiki:
     def read(self, rel: str) -> str:
         return (self.root / rel.lstrip("/")).read_text(encoding="utf-8")
 
+    @property
+    def args(self) -> list[str]:
+        return ["--root", str(self.root), "--db", str(self.db)]
+
     def run(self, **kwargs) -> list[str]:
         return run(str(self.root), str(self.db), **kwargs)
 
@@ -52,7 +56,8 @@ class Wiki:
 
 
 @pytest.fixture
-def wiki(tmp_path: Path) -> Wiki:
+def wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Wiki:
+    monkeypatch.chdir(tmp_path)  # no stray .backlinks above the test
     w = Wiki(tmp_path)
     w.write("/a.md", page_text("a", "Alpha", "See [Beta](/b.md).\n"))
     w.write("/b.md", page_text("b", "Beta", "Just text.\n"))
@@ -247,25 +252,25 @@ def test_deleted_page_with_its_own_backlinks_cleans_up(wiki: Wiki) -> None:
 
 
 def test_cli_runs_and_reports(wiki: Wiki) -> None:
-    assert cli([str(wiki.root), str(wiki.db), "-q"]) == 0
+    assert cli([*wiki.args, "-q"]) == 0
     assert wiki.read("/b.md") == BETA_WITH_BACKLINK
 
 
 def test_cli_dry_run(wiki: Wiki) -> None:
     before = wiki.read("/b.md")
-    assert cli([str(wiki.root), str(wiki.db), "--dry-run"]) == 0
+    assert cli([*wiki.args, "--dry-run"]) == 0
     assert wiki.read("/b.md") == before
 
 
 def test_cli_duplicate_ids_exit_code(wiki: Wiki) -> None:
     wiki.write("/copy.md", page_text("a", "Copy"))
-    assert cli([str(wiki.root), str(wiki.db)]) == 2
+    assert cli(wiki.args) == 2
 
 
 def test_cli_validate_deleted_and_types(wiki: Wiki) -> None:
     wiki.run()
     (wiki.root / "a.md").unlink()
-    args = [str(wiki.root), str(wiki.db), "--validate-database"]
+    args = [*wiki.args, "--validate-database"]
     assert cli(args + ["--deleted", "/a.md", "--types", ".md"]) == 0
     assert "# Backlinks" not in wiki.read("/b.md")
 
@@ -371,7 +376,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
     wiki.run(markdown_list=["/a.md"], backlink_file_types=(".md", ".html"))
     stored = config(wiki)
     assert isinstance(stored.pop("LAST_UPDATE"), str)
-    assert stored == {
+    assert stored.pop("LAST_RUN") == {
         "ROOT_DIR": str(wiki.root.resolve()),
         "SQLLIGHT_DB_PATH": str(wiki.db),
         "MARKDOWN_LIST": ["/a.md"],
@@ -381,12 +386,13 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         "DRY_RUN": False,
         "CHANGE_ONLY": False,
     }
+    assert stored == {}
 
 
 def test_next_run_overwrites_config(wiki: Wiki) -> None:
     wiki.run(markdown_list=["/a.md"])
     wiki.run(validate_database=True)
-    stored = config(wiki)
+    stored = config(wiki)["LAST_RUN"]
     assert stored["MARKDOWN_LIST"] == []
     assert stored["VALIDATE_DATABASE"] is True
 
@@ -458,14 +464,14 @@ def test_validate_database_overrides_change_only(wiki: Wiki) -> None:
 
 def test_change_only_is_stored_in_config(wiki: Wiki) -> None:
     wiki.run(change_only=True)
-    assert config(wiki)["CHANGE_ONLY"] is True
+    assert config(wiki)["LAST_RUN"]["CHANGE_ONLY"] is True
 
 
 def test_cli_change_only(wiki: Wiki) -> None:
     wiki.run()
     age_all(wiki, -3600)
-    assert cli([str(wiki.root), str(wiki.db), "--change-only", "-q"]) == 0
-    assert config(wiki)["CHANGE_ONLY"] is True
+    assert cli([*wiki.args, "--change-only", "-q"]) == 0
+    assert config(wiki)["LAST_RUN"]["CHANGE_ONLY"] is True
 
 
 def selected(wiki: Wiki, **kwargs) -> list[str]:
@@ -498,3 +504,119 @@ def test_last_update_is_stamped_last(wiki: Wiki) -> None:
         )
     assert stamp.isoformat() > newest_row
     assert stamp.timestamp() >= (wiki.root / "b.md").stat().st_mtime
+
+
+# ---------------------------------------------------------------------------
+# --config / --del-config / .backlinks
+# ---------------------------------------------------------------------------
+
+
+def db_args(wiki: Wiki) -> list[str]:
+    return ["--db", str(wiki.db)]
+
+
+def write_dotfile(wiki: Wiki, extra: str = "") -> None:
+    text = f"SQLLIGHT_DB_PATH: wiki.db\nROOT_DIR: wiki\n{extra}"
+    (wiki.root.parent / ".backlinks").write_text(text, encoding="utf-8")
+
+
+def test_cli_config_stores_values_without_running(wiki: Wiki) -> None:
+    before = wiki.read("/b.md")
+    items = ["SOM_VAR=som_var_value", "N=3", "L=[.md, .html]"]
+    assert cli([*db_args(wiki), "--config", *items]) == 0
+    assert config(wiki) == {
+        "SOM_VAR": "som_var_value",
+        "N": 3,
+        "L": [".md", ".html"],
+    }
+    assert wiki.read("/b.md") == before
+
+
+def test_cli_del_config_single_and_list(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", "A=1", "B=2", "C=3"])
+    assert cli([*db_args(wiki), "--del-config", "A"]) == 0
+    assert cli([*db_args(wiki), "--del-config", "B", "C", "MISSING"]) == 0
+    assert config(wiki) == {}
+
+
+@pytest.mark.parametrize("flag", ["--config", "--del-config"])
+@pytest.mark.parametrize("key", ["SQLLIGHT_DB_PATH", "LAST_UPDATE", "LAST_RUN"])
+def test_cli_rejects_reserved_keys(wiki: Wiki, flag: str, key: str) -> None:
+    item = f"{key}=x" if flag == "--config" else key
+    assert cli([*db_args(wiki), flag, item]) == 1
+    assert config(wiki) == {}
+
+
+def test_cli_rejects_bad_assignment(wiki: Wiki) -> None:
+    assert cli([*db_args(wiki), "--config", "novalue"]) == 1
+
+
+def test_cli_without_database_fails(wiki: Wiki) -> None:
+    assert cli(["--root", str(wiki.root)]) == 1
+
+
+def test_cli_without_root_fails(wiki: Wiki) -> None:
+    assert cli(db_args(wiki)) == 1
+
+
+def test_config_root_dir_is_used_by_next_run(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", f"ROOT_DIR={wiki.root}"])
+    assert cli([*db_args(wiki), "-q"]) == 0
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def test_run_does_not_clobber_user_config(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", "SOM_VAR=x", "ROOT_DIR=/elsewhere"])
+    wiki.run()
+    stored = config(wiki)
+    assert stored["SOM_VAR"] == "x"
+    assert stored["ROOT_DIR"] == "/elsewhere"
+
+
+def test_dotfile_alone_is_enough(wiki: Wiki) -> None:
+    write_dotfile(wiki)
+    assert cli(["-q"]) == 0
+    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+
+
+def html_wiki(wiki: Wiki) -> None:
+    wiki.write("/p.html", page_text("p", "Page"))
+    wiki.write("/a.md", page_text("a", "Alpha", "[P](/p.html)\n"))
+
+
+def test_dotfile_beats_config_table(wiki: Wiki) -> None:
+    html_wiki(wiki)
+    write_dotfile(wiki, "BACKLINK_FILE_TYPES: [.md]\n")
+    cli(["--config", "BACKLINK_FILE_TYPES=[.md, .html]"])
+    assert cli(["-q"]) == 0
+    assert "# Backlinks" not in wiki.read("/p.html")
+
+
+def test_cli_flag_beats_dotfile(wiki: Wiki) -> None:
+    html_wiki(wiki)
+    write_dotfile(wiki, "BACKLINK_FILE_TYPES: [.md]\n")
+    assert cli(["--types", ".md", ".html", "-q"]) == 0
+    assert "- [Alpha](/a.md)" in wiki.read("/p.html")
+
+
+def test_config_table_used_when_dotfile_silent(wiki: Wiki) -> None:
+    html_wiki(wiki)
+    write_dotfile(wiki)
+    cli(["--config", "BACKLINK_FILE_TYPES=[.md, .html]"])
+    assert cli(["-q"]) == 0
+    assert "- [Alpha](/a.md)" in wiki.read("/p.html")
+
+
+def test_help_lays_out_how_it_works(capsys: pytest.CaptureFixture) -> None:
+    with pytest.raises(SystemExit):
+        cli(["--help"])
+    out = capsys.readouterr().out
+    for heading in (
+        "HOW IT WORKS",
+        "WHERE SETTINGS COME FROM",
+        ".backlinks",
+        "STORING SETTINGS IN THE DB",
+        "GIT PRE-COMMIT HOOK",
+        "EXIT CODES",
+    ):
+        assert heading in out

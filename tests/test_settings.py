@@ -1,0 +1,122 @@
+"""Settings: the .backlinks file, KEY=VALUE parsing and precedence."""
+
+from pathlib import Path
+
+import pytest
+
+from backlinks.settings import (
+    DB_KEY,
+    DEFAULTS,
+    SettingsError,
+    find_dotfile,
+    load_dotfile,
+    parse_assignments,
+    resolve,
+)
+
+
+def write_dotfile(folder: Path, text: str) -> Path:
+    path = folder / ".backlinks"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_find_dotfile_walks_up(tmp_path: Path) -> None:
+    dotfile = write_dotfile(tmp_path, f"{DB_KEY}: x.db\n")
+    deep = tmp_path / "a" / "b"
+    deep.mkdir(parents=True)
+    assert find_dotfile(deep) == dotfile
+
+
+def test_find_dotfile_prefers_nearest(tmp_path: Path) -> None:
+    write_dotfile(tmp_path, f"{DB_KEY}: outer.db\n")
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    nearest = write_dotfile(inner, f"{DB_KEY}: in.db\n")
+    assert find_dotfile(inner) == nearest
+
+
+def test_load_dotfile_resolves_relative_paths(tmp_path: Path) -> None:
+    path = write_dotfile(
+        tmp_path, f"{DB_KEY}: .git/b.db\nROOT_DIR: wiki\nSOM_VAR: 3\n"
+    )
+    assert load_dotfile(path) == {
+        DB_KEY: str(tmp_path / ".git" / "b.db"),
+        "ROOT_DIR": str(tmp_path / "wiki"),
+        "SOM_VAR": 3,
+    }
+
+
+def test_load_dotfile_keeps_absolute_and_expands_home(tmp_path: Path) -> None:
+    path = write_dotfile(tmp_path, f"{DB_KEY}: ~/b.db\nROOT_DIR: /srv/wiki\n")
+    loaded = load_dotfile(path)
+    assert loaded[DB_KEY] == str(Path.home() / "b.db")
+    assert loaded["ROOT_DIR"] == "/srv/wiki"
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("- a\n- b\n", "mapping"),
+        ("ROOT_DIR: wiki\n", DB_KEY),
+        (f"{DB_KEY}: [unclosed\n", "YAML"),
+        (f"{DB_KEY}: ''\n", DB_KEY),
+    ],
+)
+def test_load_dotfile_rejects_bad_files(
+    tmp_path: Path, text: str, message: str
+) -> None:
+    with pytest.raises(SettingsError, match=message):
+        load_dotfile(write_dotfile(tmp_path, text))
+
+
+def test_parse_assignments_types_values() -> None:
+    assert parse_assignments(
+        ["S=text", "N=3", "B=true", "L=[.md, .html]", "E=a=b", "Z="]
+    ) == {
+        "S": "text",
+        "N": 3,
+        "B": True,
+        "L": [".md", ".html"],
+        "E": "a=b",
+        "Z": "",
+    }
+
+
+def test_parse_assignments_keeps_invalid_yaml_as_text() -> None:
+    assert parse_assignments(["X=[oops"]) == {"X": "[oops"}
+
+
+@pytest.mark.parametrize("item", ["novalue", "=x", " =x"])
+def test_parse_assignments_rejects_bad_items(item: str) -> None:
+    with pytest.raises(SettingsError, match="KEY=VALUE"):
+        parse_assignments([item])
+
+
+def test_resolve_precedence() -> None:
+    merged = resolve(
+        cli={"A": "cli", "B": None},
+        dotfile={"A": "dot", "B": "dot", "C": "dot"},
+        db_config={"A": "db", "B": "db", "C": "db", "D": "db"},
+    )
+    assert {k: merged[k] for k in "ABCD"} == {
+        "A": "cli",
+        "B": "dot",
+        "C": "dot",
+        "D": "db",
+    }
+
+
+def test_resolve_falls_back_to_defaults() -> None:
+    assert resolve({}, {}, {}) == DEFAULTS
+
+
+def test_resolve_wraps_single_file_type() -> None:
+    assert resolve({}, {"BACKLINK_FILE_TYPES": ".HTML"}, {})[
+        "BACKLINK_FILE_TYPES"
+    ] == [".html"]
+
+
+def test_resolve_rejects_non_bool_change_only() -> None:
+    with pytest.raises(SettingsError, match="CHANGE_ONLY"):
+        resolve({}, {"CHANGE_ONLY": "yes please"}, {})

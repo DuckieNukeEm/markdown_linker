@@ -24,6 +24,7 @@ dev = ["pytest", "pytest-cov", "black==25.11.0", "isort", "flake8"]
 
 [project.scripts]
 backlinks = "backlinks.main:cli"
+backlinks-hook = "backlinks.hook:main"
 
 [project.urls]
 Homepage = "https://github.com/DuckieNukeEm/markdown_linker"

@@ -265,3 +265,10 @@ def test_stamp_last_update_keeps_microseconds(page_db: PageDB) -> None:
     stamp = page_db.load_config()["LAST_UPDATE"]
     assert "." in stamp
     assert page_db.last_update().isoformat() == stamp
+
+
+def test_delete_config_removes_existing_keys(page_db: PageDB) -> None:
+    page_db.save_config({"A": 1, "B": 2, "C": 3})
+    assert page_db.delete_config(["A"]) == ["A"]
+    assert page_db.delete_config(["B", "MISSING", "C"]) == ["B", "C"]
+    assert page_db.load_config() == {}
