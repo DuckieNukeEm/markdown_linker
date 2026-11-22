@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Optional
 
 from backlinks.markdown.code import mask_code
 from backlinks.utils import format_abs_path, format_rel_path
@@ -12,6 +12,7 @@ from backlinks.utils.paths import PathLike
 from backlinks.yaml import (
     FrontMatterError,
     is_true,
+    normalize_type,
     pull_yaml,
     recase_tags,
     split_tags,
@@ -105,6 +106,11 @@ class Page:
         """Tag names in ``tag_case``, as stored in the database."""
         tags = self.front_matter.get("tags")
         return split_tags(recase_tags(tags, self.tag_case))
+
+    @property
+    def page_type(self) -> Optional[str]:
+        """The front matter ``type``, trimmed and lowercased (None if unset)."""
+        return normalize_type(self.front_matter.get("type"))
 
     @property
     def links_path(self) -> list[str]:

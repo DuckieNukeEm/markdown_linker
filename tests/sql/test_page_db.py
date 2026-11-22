@@ -305,3 +305,32 @@ def test_mind_map_has_link_edges_and_tag_nodes(page_db: PageDB) -> None:
         ("b", "ml", "tag"),
         ("b", "ai", "tag"),
     }
+
+
+def test_update_md_stores_page_type(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", None, [], page_type="quote")
+    page_db.update_md("b", "/b.md", "B", None, [])
+    assert page_db.pull_md(["a"])[0]["type"] == "quote"
+    assert page_db.pull_md(["b"])[0]["type"] is None
+
+
+def test_mind_map_carries_titles_and_types(page_db: PageDB) -> None:
+    page_db.update_md(
+        "a", "/a.md", "Maxim", None, ["writing"], page_type="note"
+    )
+    page_db.update_md("b", "/b.md", "Book", None, [], page_type="quote")
+    link(page_db, "a", "/b.md")
+    cols = (
+        "source_id",
+        "source_title",
+        "source_type",
+        "target",
+        "target_title",
+        "target_type",
+        "target_kind",
+    )
+    rows = {tuple(r[c] for c in cols) for r in page_db.pull_mind_map()}
+    assert rows == {
+        ("a", "Maxim", "note", "b", "Book", "quote", "page"),
+        ("a", "Maxim", "note", "writing", None, None, "tag"),
+    }

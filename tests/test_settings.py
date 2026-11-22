@@ -129,3 +129,12 @@ def test_resolve_normalizes_tag_case() -> None:
 def test_resolve_rejects_unknown_tag_case() -> None:
     with pytest.raises(SettingsError, match="TAG_CASE"):
         resolve({}, {}, {"TAG_CASE": "shouty"})
+
+
+def test_resolve_page_types_default_and_normalized() -> None:
+    assert "quote" in resolve({}, {}, {})["PAGE_TYPES"]
+    assert resolve({}, {"PAGE_TYPES": " Essay "}, {})["PAGE_TYPES"] == ["essay"]
+    assert resolve({}, {}, {"PAGE_TYPES": ["A", "b "]})["PAGE_TYPES"] == [
+        "a",
+        "b",
+    ]

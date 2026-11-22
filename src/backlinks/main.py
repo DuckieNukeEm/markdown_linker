@@ -15,6 +15,7 @@ from backlinks.settings import (
     DB_KEY,
     DOTFILE,
     HELP_TEXT,
+    PAGE_TYPES_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
     TYPES_KEY,
@@ -34,7 +35,7 @@ from backlinks.weave import (
     validate_book,
     weave,
 )
-from backlinks.yaml import TAG_CASES
+from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES
 
 log = logging.getLogger(__name__)
 
@@ -88,6 +89,7 @@ def run(
     dry_run: bool = False,
     change_only: bool = False,
     tag_case: str = "keep",
+    page_types: Sequence[str] = DEFAULT_PAGE_TYPES,
 ) -> list[str]:
     """Run one pass and return the wiki paths of pages that were (or, with
     ``dry_run``, would be) rewritten. Raises DuplicateIdError before any
@@ -106,12 +108,13 @@ def run(
             "DRY_RUN": dry_run,
             "CHANGE_ONLY": change_only,
             "TAG_CASE": tag_case,
+            "PAGE_TYPES": list(page_types),
         }
         page_db.save_config({"LAST_RUN": last_run})
         files = select_files(
             page_db, root, types, markdown_list, validate_database, change_only
         )
-        book = Book(files, root, tag_case=tag_case)
+        book = Book(files, root, tag_case=tag_case, page_types=page_types)
         book.populate()
         book.check_ids()
         if validate_database:
@@ -274,6 +277,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             dry_run=args.dry_run,
             change_only=settings[CHANGE_ONLY_KEY],
             tag_case=settings[TAG_CASE_KEY],
+            page_types=settings[PAGE_TYPES_KEY],
         )
     except SettingsError as exc:
         log.error("%s", exc)

@@ -3,11 +3,13 @@
 import pytest
 
 from backlinks.yaml import (
+    DEFAULT_PAGE_TYPES,
     TAG_CASES,
     YAML_FIELDS,
     FrontMatterError,
     apply_case,
     dict_to_yaml,
+    normalize_type,
     pull_yaml,
     recase_tags,
     split_tags,
@@ -45,6 +47,7 @@ def test_yaml_fields_match_wiki_js_spelling() -> None:
         "published",
         "date",
         "tags",
+        "type",
         "editor",
         "dateCreated",
         "backlink",
@@ -345,3 +348,36 @@ def test_pull_yaml_default_keeps_tags() -> None:
 def test_pull_yaml_leaves_locked_page_tags_alone() -> None:
     _, _, data, changed = pull_yaml(tagged("ml, AI", lock="true"), "upper")
     assert (data["tags"], changed) == ("ml, AI", False)
+
+
+# ---------------------------------------------------------------------------
+# page type
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (" Quote ", "quote"),
+        ("note", "note"),
+        ("", None),
+        ("  ", None),
+        (None, None),
+    ],
+)
+def test_normalize_type(value, expected) -> None:
+    assert normalize_type(value) == expected
+
+
+def test_default_page_types() -> None:
+    assert DEFAULT_PAGE_TYPES == (
+        "note",
+        "quote",
+        "book",
+        "landing",
+        "recipe",
+        "idea",
+        "plan",
+        "connection",
+        "howto",
+    )

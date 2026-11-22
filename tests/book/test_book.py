@@ -8,9 +8,12 @@ from backlinks.book import Book, DuplicateIdError
 from backlinks.sql import PageDB, SQLlite
 
 
-def page_text(uid: str, title: str, body: str = "", tags: str = "t") -> str:
+def page_text(
+    uid: str, title: str, body: str = "", tags: str = "t", kind: str = ""
+) -> str:
+    type_line = f"type: {kind}\n" if kind else ""
     return (
-        f"---\nid: {uid}\ntitle: {title}\ntags: {tags}\n"
+        f"---\nid: {uid}\ntitle: {title}\ntags: {tags}\n{type_line}"
         f"backlink: true\nlock: false\n---\n{body}"
     )
 
@@ -133,3 +136,40 @@ def test_validate_refreshes_counts_when_only_counts_differ(
     page_db.update_links("a", "/b.md", False, False, "Valid")
     book.validate(page_db)
     assert page_db.pull_md(["a"])[0]["links_nbr"] == 1
+
+
+def test_validate_stores_page_type(wiki: Path, page_db: PageDB) -> None:
+    write(wiki, "/q.md", page_text("q", "Quote", kind=" Quote "))
+    book = Book(["/q.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    assert page_db.pull_md(["q"])[0]["type"] == "quote"
+
+
+def test_validate_updates_changed_type(wiki: Path, page_db: PageDB) -> None:
+    write(wiki, "/q.md", page_text("q", "Quote", kind="quote"))
+    book = Book(["/q.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    book.get_page("q").front_matter["type"] = "note"
+    book.validate(page_db)
+    assert page_db.pull_md(["q"])[0]["type"] == "note"
+
+
+def test_validate_unknown_type_is_null_with_warning(
+    wiki: Path, page_db: PageDB, caplog: pytest.LogCaptureFixture
+) -> None:
+    write(wiki, "/q.md", page_text("q", "Quote", kind="essay"))
+    book = Book(["/q.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    assert page_db.pull_md(["q"])[0]["type"] is None
+    assert "unknown type 'essay' in /q.md" in caplog.text
+
+
+def test_validate_uses_given_page_types(wiki: Path, page_db: PageDB) -> None:
+    write(wiki, "/q.md", page_text("q", "Quote", kind="essay"))
+    book = Book(["/q.md"], str(wiki), page_types=("essay",))
+    book.populate()
+    book.validate(page_db)
+    assert page_db.pull_md(["q"])[0]["type"] == "essay"

@@ -1,12 +1,14 @@
 """YAML front matter parsing and rendering."""
 
 from backlinks.yaml.yaml import (
+    DEFAULT_PAGE_TYPES,
     TAG_CASES,
     YAML_FIELDS,
     FrontMatterError,
     apply_case,
     dict_to_yaml,
     is_true,
+    normalize_type,
     pull_yaml,
     recase_tags,
     split_tags,
@@ -15,12 +17,14 @@ from backlinks.yaml.yaml import (
 )
 
 __all__ = [
+    "DEFAULT_PAGE_TYPES",
     "TAG_CASES",
     "YAML_FIELDS",
     "FrontMatterError",
     "apply_case",
     "dict_to_yaml",
     "is_true",
+    "normalize_type",
     "pull_yaml",
     "recase_tags",
     "split_tags",

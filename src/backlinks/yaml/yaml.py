@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Any
+from typing import Any, Optional
 
 import yaml
 
@@ -19,6 +19,7 @@ YAML_FIELDS: tuple[str, ...] = (
     "published",
     "date",
     "tags",
+    "type",
     "editor",
     "dateCreated",
     "backlink",
@@ -33,6 +34,17 @@ _FRONT_MATTER_RE = re.compile(
 
 
 TAG_CASES: tuple[str, ...] = ("keep", "lower", "upper", "proper")
+DEFAULT_PAGE_TYPES: tuple[str, ...] = (
+    "note",
+    "quote",
+    "book",
+    "landing",
+    "recipe",
+    "idea",
+    "plan",
+    "connection",
+    "howto",
+)
 _TAG_WORD = re.compile(r"[^\s,]+")
 
 
@@ -68,6 +80,12 @@ def recase_tags(tags: Any, case: str) -> Any:
     if isinstance(tags, list):
         return [apply_case(t, case) if isinstance(t, str) else t for t in tags]
     return tags
+
+
+def normalize_type(value: Any) -> Optional[str]:
+    """A page ``type`` trimmed and lowercased; None when empty."""
+    text = "" if value is None else str(value).strip().lower()
+    return text or None
 
 
 def split_tags(tags: Any) -> list[str]:

@@ -42,12 +42,13 @@ where li.source_to_target_link in ({paths})
 
 UPSERT_MD = """
 insert into md_tracker
-    (unique_id, file_path, title, creation_datetime, update_datetime, tags)
-values (?, ?, ?, coalesce(?, ?), ?, ?)
+    (unique_id, file_path, title, creation_datetime, update_datetime, tags, type)
+values (?, ?, ?, coalesce(?, ?), ?, ?, ?)
 on conflict (unique_id) do update set
     file_path = excluded.file_path,
     title = excluded.title,
     tags = excluded.tags,
+    type = excluded.type,
     update_datetime = excluded.update_datetime,
     creation_datetime = coalesce(?, md_tracker.creation_datetime)
 """
@@ -141,6 +142,7 @@ class PageDB:
         title: Optional[str],
         creation_date: Optional[str],
         tags: Sequence[str],
+        page_type: Optional[str] = None,
     ) -> None:
         """Create or update a page's md_tracker row and its page_tag rows,
         then refresh counts.
@@ -154,7 +156,7 @@ class PageDB:
         self.db.sql(
             UPSERT_MD,
             [markdown_id, relative_filepath, title, created, now, now]
-            + [tag_text, created],
+            + [tag_text, page_type, created],
         )
         self.db.delete("page_tag", "page_id", markdown_id)
         for tag in tags:

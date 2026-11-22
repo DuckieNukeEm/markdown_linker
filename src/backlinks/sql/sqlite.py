@@ -7,7 +7,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from backlinks.sql.schema import COLUMNS, CREATE_STATEMENTS, KEYS
+from backlinks.sql.schema import (
+    COLUMNS,
+    CREATE_STATEMENTS,
+    KEYS,
+    MIGRATIONS,
+    VIEW_STATEMENTS,
+)
 from backlinks.utils.paths import PathLike
 
 Row = dict[str, Any]
@@ -47,7 +53,17 @@ class SQLlite:
         return conn
 
     def init_db(self) -> None:
+        """Create missing tables, add missing columns, then rebuild views
+        (views select the migrated columns)."""
         for statement in CREATE_STATEMENTS:
+            self.conn.execute(statement)
+        for table, column, kind in MIGRATIONS:
+            existing = self.sql(f"pragma table_info({table})")
+            if column not in {row["name"] for row in existing}:
+                self.conn.execute(
+                    f"alter table {table} add column {column} {kind}"
+                )
+        for statement in VIEW_STATEMENTS:
             self.conn.execute(statement)
 
     def commit(self) -> None:

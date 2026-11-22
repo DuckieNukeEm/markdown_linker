@@ -115,3 +115,45 @@ def test_context_manager_closes(tmp_path: Path) -> None:
         database.commit()
     with pytest.raises(sqlite3.ProgrammingError):
         database.read("config")
+
+
+def columns(path: Path, table: str) -> list[str]:
+    with sqlite3.connect(path) as conn:
+        return [row[1] for row in conn.execute(f"pragma table_info({table})")]
+
+
+def test_old_md_tracker_gains_type_column(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute(
+            "create table md_tracker (unique_id varchar(32) primary key,"
+            " file_path varchar(512) not null, title varchar(128),"
+            " creation_datetime text, update_datetime text, tags varchar(256),"
+            " links_nbr integer not null default 0,"
+            " backlinks_nbr integer not null default 0)"
+        )
+        conn.execute(
+            "insert into md_tracker (unique_id, file_path) values ('a', '/a.md')"
+        )
+    with SQLlite(path) as database:
+        (row,) = database.read("md_tracker")
+    assert "type" in columns(path, "md_tracker")
+    assert (row["unique_id"], row["type"]) == ("a", None)
+
+
+def test_old_mind_map_view_is_replaced(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    SQLlite(path).close()
+    with sqlite3.connect(path) as conn:
+        conn.execute("drop view mind_map")
+        conn.execute("create view mind_map as select 1 as stale")
+    SQLlite(path).close()
+    assert columns(path, "mind_map") == [
+        "source_id",
+        "source_title",
+        "source_type",
+        "target",
+        "target_title",
+        "target_type",
+        "target_kind",
+    ]

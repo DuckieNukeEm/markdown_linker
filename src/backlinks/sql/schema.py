@@ -13,6 +13,7 @@ CREATE_STATEMENTS = (
         creation_datetime text,
         update_datetime   text,
         tags              varchar(256),
+        type              varchar(32),
         links_nbr         integer not null default 0,
         backlinks_nbr     integer not null default 0
     )
@@ -45,14 +46,30 @@ CREATE_STATEMENTS = (
     )
     """,
     "create index if not exists page_tag_tag on page_tag(tag)",
+)
+
+# Columns added after a table first shipped: (table, column, type). Older
+# databases get them via ``alter table`` when opened.
+MIGRATIONS = (("md_tracker", "type", "varchar(32)"),)
+
+# Views are dropped and recreated on every connect, after MIGRATIONS, so they
+# always match this code.
+VIEW_STATEMENTS = (
+    "drop view if exists mind_map",
     # Mind map edges: page -> linked page, and page -> tag (tags are nodes).
     """
-    create view if not exists mind_map as
-    select source_id, target_id as target, 'page' as target_kind
-    from linkage
-    where is_backlink = 0 and target_id is not null and source_id <> target_id
+    create view mind_map as
+    select li.source_id, s.title as source_title, s.type as source_type,
+           li.target_id as target, t.title as target_title,
+           t.type as target_type, 'page' as target_kind
+    from linkage li
+    left join md_tracker s on s.unique_id = li.source_id
+    join md_tracker t on t.unique_id = li.target_id
+    where li.is_backlink = 0 and li.source_id <> li.target_id
     union all
-    select page_id, tag, 'tag' from page_tag
+    select pt.page_id, s.title, s.type, pt.tag, null, null, 'tag'
+    from page_tag pt
+    left join md_tracker s on s.unique_id = pt.page_id
     """,
 )
 
@@ -66,6 +83,7 @@ COLUMNS = MappingProxyType(
             "creation_datetime",
             "update_datetime",
             "tags",
+            "type",
             "links_nbr",
             "backlinks_nbr",
         ),

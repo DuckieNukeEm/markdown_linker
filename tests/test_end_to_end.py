@@ -386,6 +386,17 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         "DRY_RUN": False,
         "CHANGE_ONLY": False,
         "TAG_CASE": "keep",
+        "PAGE_TYPES": [
+            "note",
+            "quote",
+            "book",
+            "landing",
+            "recipe",
+            "idea",
+            "plan",
+            "connection",
+            "howto",
+        ],
     }
     assert stored == {}
 
@@ -697,3 +708,45 @@ def test_mind_map_after_run(wiki: Wiki) -> None:
             for r in PageDB(database).pull_mind_map()
         }
     assert edges == {("a", "b", "page"), ("a", "t", "tag"), ("b", "t", "tag")}
+
+
+# ---------------------------------------------------------------------------
+# page type
+# ---------------------------------------------------------------------------
+
+
+def typed(wiki: Wiki, rel: str, kind: str) -> str:
+    text = wiki.read(rel).replace("tags: t\n", f"tags: t\ntype: {kind}\n")
+    wiki.write(rel, text)
+    return text
+
+
+def mind_map_types(wiki: Wiki) -> set[tuple]:
+    with SQLlite(wiki.db) as database:
+        return {
+            (r["source_title"], r["source_type"], r["target_kind"])
+            + (r["target_title"], r["target_type"])
+            for r in PageDB(database).pull_mind_map()
+            if r["target_kind"] == "page"
+        }
+
+
+def test_mind_map_shows_page_types(wiki: Wiki) -> None:
+    typed(wiki, "/a.md", "note")
+    typed(wiki, "/b.md", "Quote")
+    wiki.run()
+    assert mind_map_types(wiki) == {("Alpha", "note", "page", "Beta", "quote")}
+
+
+def test_page_type_does_not_rewrite_pages(wiki: Wiki) -> None:
+    wiki.run()
+    text = typed(wiki, "/a.md", "Note")
+    assert wiki.run() == []
+    assert wiki.read("/a.md") == text
+
+
+def test_page_types_setting_allows_custom_type(wiki: Wiki) -> None:
+    typed(wiki, "/a.md", "essay")
+    cli([*db_args(wiki), "--config", "PAGE_TYPES=[essay]"])
+    assert cli([*wiki.args, "-q"]) == 0
+    assert ("Alpha", "essay", "page", "Beta", None) in mind_map_types(wiki)

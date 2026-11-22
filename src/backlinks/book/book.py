@@ -12,7 +12,7 @@ from typing import Any, Optional
 from backlinks.markdown import Page
 from backlinks.sql import PageDB
 from backlinks.utils import format_abs_path, format_rel_path
-from backlinks.yaml import FrontMatterError
+from backlinks.yaml import DEFAULT_PAGE_TYPES, FrontMatterError
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +34,7 @@ class Book:
     binding: dict[str, Page] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
     tag_case: str = "keep"
+    page_types: Sequence[str] = DEFAULT_PAGE_TYPES
 
     def populate(self) -> None:
         """Open every file in ``files``; pages with bad YAML are skipped."""
@@ -123,27 +124,45 @@ class Book:
             )
             raise DuplicateIdError(f"duplicate page ids: {detail}")
 
+    def _checked_type(self, page: Page) -> Optional[str]:
+        """The page's type if it is in ``page_types``; else warn and None."""
+        page_type = page.page_type
+        if page_type is None or page_type in self.page_types:
+            return page_type
+        log.warning(
+            "unknown type %r in %s; allowed: %s",
+            page_type,
+            page.rel_path,
+            ", ".join(self.page_types),
+        )
+        return None
+
     def validate(self, page_db: PageDB) -> None:
         """Bring md_tracker in line with the open pages."""
         for page in self.binding.values():
             rows = page_db.pull_md([page.unique_id])
             row = rows[0] if rows else None
-            if row is None or _row_differs(row, page, page_db):
+            page_type = self._checked_type(page)
+            if row is None or _row_differs(row, page, page_type, page_db):
                 page_db.update_md(
                     page.unique_id,
                     page.rel_path,
                     _text(page.front_matter.get("title")),
                     _text(page.front_matter.get("dateCreated")),
                     page.tags,
+                    page_type,
                 )
             elif _counts_differ(row, page):
                 page_db.add_counts([page.unique_id])
 
 
-def _row_differs(row: dict[str, Any], page: Page, page_db: PageDB) -> bool:
+def _row_differs(
+    row: dict[str, Any], page: Page, page_type: Optional[str], page_db: PageDB
+) -> bool:
     return (
         row["file_path"] != page.rel_path
         or row["title"] != _text(page.front_matter.get("title"))
+        or row["type"] != page_type
         or page_db.pull_tags(page.unique_id) != page.tags
     )
 

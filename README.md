@@ -73,15 +73,25 @@ WHERE SETTINGS COME FROM  (first match wins)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
   TAG_CASE: keep                         optional: keep, lower, upper, proper
+  PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
   only rewritten when a run reads it (FILES, --change-only, the hook) or
   on --validate-database. Locked pages keep their tags; the DB is recased.
 
+PAGE TYPE
+  An optional "type:" in front matter (note, quote, ...) is stored in
+  md_tracker.type, trimmed and lowercased. Values not in PAGE_TYPES are
+  stored as NULL with a warning. Pages are never rewritten for it.
+  Default PAGE_TYPES: note, quote, book, landing, recipe, idea, plan,
+  connection, howto.
+
 MIND MAP
-  View mind_map: one row per edge, source_id -> target, where target_kind
-  is 'page' (a link to that page id) or 'tag' (the tag is the node).
+  View mind_map: one row per edge, source -> target, with columns
+  source_id, source_title, source_type, target, target_title, target_type,
+  target_kind. target_kind is 'page' (target is a page id) or 'tag'
+  (the tag is the node; target_title and target_type are NULL).
 
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
