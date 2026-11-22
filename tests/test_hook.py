@@ -124,3 +124,13 @@ def test_help_explains_setup(capsys: pytest.CaptureFixture) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
     assert "GIT PRE-COMMIT HOOK" in capsys.readouterr().out
+
+
+def test_tag_case_from_dotfile(repo: Repo) -> None:
+    repo.write(
+        ".backlinks", "SQLLIGHT_DB_PATH: .git/backlinks.db\nTAG_CASE: upper\n"
+    )
+    assert main([]) == 0
+    assert "tags: T\n" in repo.read("a.md")
+    assert repo.staged() == {"a.md", "b.md"}
+    assert repo.unstaged() == set()

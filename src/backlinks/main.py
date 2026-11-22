@@ -16,6 +16,7 @@ from backlinks.settings import (
     DOTFILE,
     HELP_TEXT,
     ROOT_KEY,
+    TAG_CASE_KEY,
     TYPES_KEY,
     SettingsError,
     check_not_reserved,
@@ -33,6 +34,7 @@ from backlinks.weave import (
     validate_book,
     weave,
 )
+from backlinks.yaml import TAG_CASES
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +87,7 @@ def run(
     backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
     dry_run: bool = False,
     change_only: bool = False,
+    tag_case: str = "keep",
 ) -> list[str]:
     """Run one pass and return the wiki paths of pages that were (or, with
     ``dry_run``, would be) rewritten. Raises DuplicateIdError before any
@@ -102,12 +105,13 @@ def run(
             "BACKLINK_FILE_TYPES": list(types),
             "DRY_RUN": dry_run,
             "CHANGE_ONLY": change_only,
+            "TAG_CASE": tag_case,
         }
         page_db.save_config({"LAST_RUN": last_run})
         files = select_files(
             page_db, root, types, markdown_list, validate_database, change_only
         )
-        book = Book(files, root)
+        book = Book(files, root, tag_case=tag_case)
         book.populate()
         book.check_ids()
         if validate_database:
@@ -161,6 +165,11 @@ def _parser() -> argparse.ArgumentParser:
         default=None,
         help="only process pages modified since the last run "
         "(ignored with --validate-database)",
+    )
+    parser.add_argument(
+        "--tag-case",
+        choices=TAG_CASES,
+        help="recase tags in the DB and in pages that are read (default keep)",
     )
     parser.add_argument(
         "--dry-run",
@@ -250,6 +259,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
                 ROOT_KEY: args.root,
                 TYPES_KEY: args.types,
                 CHANGE_ONLY_KEY: args.change_only,
+                TAG_CASE_KEY: args.tag_case,
             },
             dotfile,
             db_path,
@@ -263,6 +273,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             backlink_file_types=settings[TYPES_KEY],
             dry_run=args.dry_run,
             change_only=settings[CHANGE_ONLY_KEY],
+            tag_case=settings[TAG_CASE_KEY],
         )
     except SettingsError as exc:
         log.error("%s", exc)

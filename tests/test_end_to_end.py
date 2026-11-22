@@ -385,6 +385,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         "BACKLINK_FILE_TYPES": [".md", ".html"],
         "DRY_RUN": False,
         "CHANGE_ONLY": False,
+        "TAG_CASE": "keep",
     }
     assert stored == {}
 
@@ -620,3 +621,79 @@ def test_help_lays_out_how_it_works(capsys: pytest.CaptureFixture) -> None:
         "EXIT CODES",
     ):
         assert heading in out
+
+
+# ---------------------------------------------------------------------------
+# tag case and mind map
+# ---------------------------------------------------------------------------
+
+
+def tags_in_db(wiki: Wiki, uid: str) -> list[str]:
+    with SQLlite(wiki.db) as database:
+        return PageDB(database).pull_tags(uid)
+
+
+def test_tag_case_rewrites_pages_and_db(wiki: Wiki) -> None:
+    wiki.write(
+        "/a.md",
+        page_text("a", "Alpha", "See [Beta](/b.md).\n").replace(
+            "tags: t", "tags: machine learning, AI"
+        ),
+    )
+    assert sorted(wiki.run(tag_case="proper")) == ["/a.md", "/b.md"]
+    assert "tags: Machine Learning, Ai\n" in wiki.read("/a.md")
+    assert "tags: T\n" in wiki.read("/b.md")
+    assert tags_in_db(wiki, "a") == ["Machine Learning", "Ai"]
+
+
+def test_tag_case_keep_leaves_pages_alone(wiki: Wiki) -> None:
+    wiki.run()
+    assert "tags: t\n" in wiki.read("/a.md")
+    assert tags_in_db(wiki, "a") == ["t"]
+
+
+def test_locked_page_tags_recased_in_db_only(wiki: Wiki) -> None:
+    locked = page_text("c", "Gamma", "[B](/b.md)\n").replace(
+        "lock: false", "lock: true"
+    )
+    wiki.write("/c.md", locked)
+    wiki.run(tag_case="upper")
+    assert wiki.read("/c.md") == locked
+    assert tags_in_db(wiki, "c") == ["T"]
+
+
+def test_tag_case_only_touches_pages_that_are_read(wiki: Wiki) -> None:
+    wiki.run()
+    age_all(wiki, -3600)
+    assert wiki.run(change_only=True, tag_case="upper") == []
+    assert "tags: t\n" in wiki.read("/a.md")
+    wiki.run(validate_database=True, tag_case="upper")
+    assert "tags: T\n" in wiki.read("/a.md")
+    assert "tags: T\n" in wiki.read("/b.md")
+
+
+def test_cli_tag_case_flag(wiki: Wiki) -> None:
+    assert cli([*wiki.args, "--tag-case", "upper", "-q"]) == 0
+    assert "tags: T\n" in wiki.read("/a.md")
+
+
+def test_tag_case_from_config_table(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", "TAG_CASE=upper"])
+    assert cli([*wiki.args, "-q"]) == 0
+    assert "tags: T\n" in wiki.read("/a.md")
+
+
+def test_bad_tag_case_in_config_fails(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", "TAG_CASE=shouty"])
+    assert cli([*wiki.args, "-q"]) == 1
+    assert "tags: t\n" in wiki.read("/a.md")
+
+
+def test_mind_map_after_run(wiki: Wiki) -> None:
+    wiki.run()
+    with SQLlite(wiki.db) as database:
+        edges = {
+            (r["source_id"], r["target"], r["target_kind"])
+            for r in PageDB(database).pull_mind_map()
+        }
+    assert edges == {("a", "b", "page"), ("a", "t", "tag"), ("b", "t", "tag")}

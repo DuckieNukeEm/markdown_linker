@@ -30,7 +30,7 @@ def test_creates_database_and_tables(tmp_path: Path) -> None:
     path = tmp_path / "new.db"
     SQLlite(path).close()
     assert path.exists()
-    assert table_names(path) == {"md_tracker", "linkage", "config"}
+    assert table_names(path) == {"md_tracker", "linkage", "config", "page_tag"}
 
 
 def test_opening_existing_database_keeps_data(tmp_path: Path) -> None:

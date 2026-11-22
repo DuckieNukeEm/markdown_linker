@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.front_matter import FrontMatterError
 from backlinks.markdown import Page, link_finder
+from backlinks.yaml import FrontMatterError
 
 # Wiki.js writes empty values as "key: " (trailing space).
 FRONT = """\

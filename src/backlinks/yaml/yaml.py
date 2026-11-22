@@ -32,8 +32,51 @@ _FRONT_MATTER_RE = re.compile(
 )
 
 
+TAG_CASES: tuple[str, ...] = ("keep", "lower", "upper", "proper")
+_TAG_WORD = re.compile(r"[^\s,]+")
+
+
 class FrontMatterError(ValueError):
     """The front matter could not be parsed into a mapping."""
+
+
+def is_true(value: Any) -> bool:
+    return value is True or str(value).strip().lower() == "true"
+
+
+def _proper(word: str) -> str:
+    return word[:1].upper() + word[1:].lower()
+
+
+def apply_case(text: str, case: str) -> str:
+    """Recase ``text``; proper case capitalises each space/comma-split word."""
+    if case == "keep":
+        return text
+    if case == "lower":
+        return text.lower()
+    if case == "upper":
+        return text.upper()
+    if case == "proper":
+        return _TAG_WORD.sub(lambda m: _proper(m.group()), text)
+    raise ValueError(f"unknown tag case {case!r}; expected one of {TAG_CASES}")
+
+
+def recase_tags(tags: Any, case: str) -> Any:
+    """Recase a ``tags`` value, keeping its shape (string or list)."""
+    if isinstance(tags, str):
+        return apply_case(tags, case)
+    if isinstance(tags, list):
+        return [apply_case(t, case) if isinstance(t, str) else t for t in tags]
+    return tags
+
+
+def split_tags(tags: Any) -> list[str]:
+    """A ``tags`` value (comma string, list or scalar) as unique tag names."""
+    if tags is None:
+        return []
+    items = tags if isinstance(tags, list) else str(tags).split(",")
+    names = (str(t).strip() for t in items if t is not None)
+    return list(dict.fromkeys(n for n in names if n))
 
 
 def _without_timestamps(resolvers: dict) -> dict:
@@ -146,8 +189,17 @@ def dict_to_yaml(data: dict[str, Any], original: str = "") -> str:
     return "---\n" + "\n".join(entries) + "\n---"
 
 
-def pull_yaml(text: str) -> tuple[str, str, dict[str, Any], bool]:
-    """Return (body, front matter text, front matter dict, changed)."""
+def pull_yaml(
+    text: str, tag_case: str = "keep"
+) -> tuple[str, str, dict[str, Any], bool]:
+    """Return (body, front matter text, front matter dict, changed).
+
+    Tags are recased per ``tag_case`` unless the page is locked.
+    """
     yaml_portion, body = yaml_splitter(text)
     data, changed = yaml_to_dict(yaml_portion)
+    if "tags" in data and not is_true(data.get("lock")):
+        tags = recase_tags(data["tags"], tag_case)
+        changed = changed or tags != data["tags"]
+        data = {**data, "tags": tags}
     return body, dict_to_yaml(data, yaml_portion), data, changed

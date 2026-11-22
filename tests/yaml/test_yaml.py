@@ -1,12 +1,16 @@
-"""Tests for backlinks.front_matter."""
+"""Tests for backlinks.yaml."""
 
 import pytest
 
-from backlinks.front_matter import (
+from backlinks.yaml import (
+    TAG_CASES,
     YAML_FIELDS,
     FrontMatterError,
+    apply_case,
     dict_to_yaml,
     pull_yaml,
+    recase_tags,
+    split_tags,
     yaml_splitter,
     yaml_to_dict,
 )
@@ -263,3 +267,81 @@ def test_flow_list_split_over_lines_is_dumped() -> None:
 
 def test_yaml_splitter_allows_trailing_spaces_on_delimiters() -> None:
     assert yaml_splitter("---  \nid: x\n--- \nbody") == ("id: x", "body")
+
+
+# ---------------------------------------------------------------------------
+# tag case
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "case, expected",
+    [
+        ("keep", "machine learning, AI,ml-ops"),
+        ("lower", "machine learning, ai,ml-ops"),
+        ("upper", "MACHINE LEARNING, AI,ML-OPS"),
+        ("proper", "Machine Learning, Ai,Ml-ops"),
+    ],
+)
+def test_apply_case(case: str, expected: str) -> None:
+    assert apply_case("machine learning, AI,ml-ops", case) == expected
+
+
+def test_tag_cases_lists_every_mode() -> None:
+    assert set(TAG_CASES) == {"keep", "lower", "upper", "proper"}
+
+
+def test_apply_case_rejects_unknown_mode() -> None:
+    with pytest.raises(ValueError, match="tag case"):
+        apply_case("a", "shouty")
+
+
+def test_recase_tags_keeps_shape() -> None:
+    assert recase_tags("a, B", "upper") == "A, B"
+    assert recase_tags(["ml ops", "AI", 3], "proper") == ["Ml Ops", "Ai", 3]
+    assert recase_tags(None, "upper") is None
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("a, b,,a , ", ["a", "b"]),
+        (["x", " y ", "", None, "x"], ["x", "y"]),
+        (None, []),
+        (2024, ["2024"]),
+    ],
+)
+def test_split_tags(value, expected) -> None:
+    assert split_tags(value) == expected
+
+
+def tagged(tags: str, lock: str = "false") -> str:
+    return (
+        f"---\nid: x\ntitle:   Spaced\ntags: {tags}\n"
+        f"backlink: true\nlock: {lock}\n---\nbody\n"
+    )
+
+
+def test_pull_yaml_recases_tags_and_keeps_other_lines() -> None:
+    body, yaml_text, data, changed = pull_yaml(tagged("ml, AI"), "upper")
+    assert changed is True
+    assert data["tags"] == "ML, AI"
+    assert yaml_text == (
+        "---\nid: x\ntitle:   Spaced\ntags: ML, AI\n"
+        "backlink: true\nlock: false\n---"
+    )
+    assert body == "body\n"
+
+
+def test_pull_yaml_tags_already_in_case_are_unchanged() -> None:
+    assert pull_yaml(tagged("ML, AI"), "upper")[3] is False
+
+
+def test_pull_yaml_default_keeps_tags() -> None:
+    _, _, data, changed = pull_yaml(tagged("ml, AI"))
+    assert (data["tags"], changed) == ("ml, AI", False)
+
+
+def test_pull_yaml_leaves_locked_page_tags_alone() -> None:
+    _, _, data, changed = pull_yaml(tagged("ml, AI", lock="true"), "upper")
+    assert (data["tags"], changed) == ("ml, AI", False)

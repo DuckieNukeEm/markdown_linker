@@ -37,6 +37,23 @@ CREATE_STATEMENTS = (
         value text
     )
     """,
+    """
+    create table if not exists page_tag (
+        page_id varchar(32)  not null,
+        tag     varchar(128) not null,
+        primary key (page_id, tag)
+    )
+    """,
+    "create index if not exists page_tag_tag on page_tag(tag)",
+    # Mind map edges: page -> linked page, and page -> tag (tags are nodes).
+    """
+    create view if not exists mind_map as
+    select source_id, target_id as target, 'page' as target_kind
+    from linkage
+    where is_backlink = 0 and target_id is not null and source_id <> target_id
+    union all
+    select page_id, tag, 'tag' from page_tag
+    """,
 )
 
 # Column whitelist per table; used to validate identifiers in generic queries.
@@ -62,6 +79,7 @@ COLUMNS = MappingProxyType(
             "update_datetime",
         ),
         "config": ("key", "value"),
+        "page_tag": ("page_id", "tag"),
     }
 )
 
@@ -71,5 +89,6 @@ KEYS = MappingProxyType(
         "md_tracker": ("unique_id",),
         "linkage": ("source_id", "source_to_target_link", "is_backlink"),
         "config": ("key",),
+        "page_tag": ("page_id", "tag"),
     }
 )

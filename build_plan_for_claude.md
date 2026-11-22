@@ -104,7 +104,7 @@ below are the class function it should have:
 1. read_markdown: reads in the content of the markdwon file located at the relative path - only when it opens it does it convert it to an absolute path basd on ROOT_DIR via utils.format_abs_path, and store it in CONTENT['CORE'].
 2. relative_maker: that takes the PATH and uses utils.format_rel_path relative to ROOT_DIR and stores the value as REL_PATH.
 3. write_markdown: takes a text input, and will look at the relative path, convert it to an absolute path via utils.fomart_abs_path and then save it there.
-4. get_yaml: will invove front_matter.pull_yaml passing in the CONTENT. It will overwrite CONTENT['CORE'] with the first outpouf of front_matter.pull_yaml, add second output of front_matter.pull_yaml to CONTET['YAML'], the third output front_matter.pull_yaml into YAML, and if the fourth output is True, will set NEED2UPDATE to True.
+4. get_yaml: will invove yaml.pull_yaml passing in the CONTENT. It will overwrite CONTENT['CORE'] with the first outpouf of yaml.pull_yaml, add second output of yaml.pull_yaml to CONTET['YAML'], the third output yaml.pull_yaml into YAML, and if the fourth output is True, will set NEED2UPDATE to True.
 3. split_backlinks: that looks at CONTENT['CORE'], and then returns a tuple of two where the first portion is everything before BACKLINKS_REGEX stored in CONTET['CORE'] and the second thing is everything including and after BACKLINKS_REGEX, and stores it in CONTENT['BACKLINKS'].
 4. populate_links: invokes link_finder, but passes in CONTENT['CORE']. it will take the output and populate LNKS (will fully overwrite and value there). it will then take all the keys, make them unique, create them as a list and populate (overwrite anyhting already there) LINKS_PATH
 4. link_finder: takes a text input and can find all links using LINK_REGEX and returns a dictionary , with the key being the path of the key, and the value being the title the part inside the [ ].
@@ -241,7 +241,7 @@ query as above, stored in RET. It will then do the following:
 4. validate_book: takes a Book as input. Will call pull_md, and not pass it anything (so it loads the entire library). It will then go through each of the returned records, and see if for each record, unique_id = page.unique_Id and file_path = page.REL_PATH. If it does exists, do nothing. _IF IT DOES NOT EXISTS within book_ add that record's file_path to a list called missing.
 After it cycles through all the records, if missing is populated it calls weave.remove_strand(book, missing) FIRST, then weave.remove_md(missing). Order matters: remove_strand finds the deleted file's own links through its md_tracker row, so that row must still exist when remove_strand runs.
 Then it will call page_db.commit().
-# another folder (Subpackage) called front_matter (not `yaml`, so it does not shadow PyYAML; not `frontmatter`, so it does not shadow python-frontmatter)
+# another folder (Subpackage) called yaml (backlinks.yaml; absolute imports keep `import yaml` resolving to PyYAML)
 The following constanst are defined:
 
 YAML_FIELDS = [

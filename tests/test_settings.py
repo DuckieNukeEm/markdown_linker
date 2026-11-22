@@ -120,3 +120,12 @@ def test_resolve_wraps_single_file_type() -> None:
 def test_resolve_rejects_non_bool_change_only() -> None:
     with pytest.raises(SettingsError, match="CHANGE_ONLY"):
         resolve({}, {"CHANGE_ONLY": "yes please"}, {})
+
+
+def test_resolve_normalizes_tag_case() -> None:
+    assert resolve({}, {"TAG_CASE": " Upper "}, {})["TAG_CASE"] == "upper"
+
+
+def test_resolve_rejects_unknown_tag_case() -> None:
+    with pytest.raises(SettingsError, match="TAG_CASE"):
+        resolve({}, {}, {"TAG_CASE": "shouty"})

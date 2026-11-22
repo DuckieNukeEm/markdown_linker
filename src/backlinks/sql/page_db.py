@@ -140,27 +140,47 @@ class PageDB:
         relative_filepath: str,
         title: Optional[str],
         creation_date: Optional[str],
-        tags: Any,
+        tags: Sequence[str],
     ) -> None:
-        """Create or update a page's md_tracker row, then refresh counts.
+        """Create or update a page's md_tracker row and its page_tag rows,
+        then refresh counts.
 
         ``creation_date`` comes from the YAML; if absent the existing value
         is kept, or now is used for a new row.
         """
         now = _now()
         created = None if creation_date in (None, "") else str(creation_date)
-        tag_text = None if tags is None else str(tags)
+        tag_text = ", ".join(tags) or None
         self.db.sql(
             UPSERT_MD,
             [markdown_id, relative_filepath, title, created, now, now]
             + [tag_text, created],
         )
+        self.db.delete("page_tag", "page_id", markdown_id)
+        for tag in tags:
+            self.db.write("page_tag", {"page_id": markdown_id, "tag": tag})
         self.add_counts([markdown_id])
+
+    def pull_tags(self, unique_id: str) -> list[str]:
+        rows = self.db.sql(
+            "select tag from page_tag where page_id = ? order by rowid",
+            [unique_id],
+        )
+        return [row["tag"] for row in rows]
+
+    def pull_mind_map(self) -> list[Row]:
+        """Edges: source_id -> target (a page id or a tag), target_kind."""
+        return self.db.sql("select * from mind_map")
 
     def add_counts(self, unique_ids: Sequence[str]) -> None:
         self._in(ADD_COUNTS, unique_ids, "ids")
 
     def delete_md(self, relative_path: str) -> None:
+        self.db.sql(
+            "delete from page_tag where page_id in"
+            " (select unique_id from md_tracker where file_path = ?)",
+            [relative_path],
+        )
         self.db.delete("md_tracker", "file_path", relative_path)
 
     def update_links(

@@ -6,10 +6,16 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from backlinks.front_matter import FrontMatterError, pull_yaml
 from backlinks.markdown.code import mask_code
 from backlinks.utils import format_abs_path, format_rel_path
 from backlinks.utils.paths import PathLike
+from backlinks.yaml import (
+    FrontMatterError,
+    is_true,
+    pull_yaml,
+    recase_tags,
+    split_tags,
+)
 
 # [title](target) where target is <anything> or a run of non-space chars
 # with balanced parentheses, optionally followed by a "tooltip".
@@ -41,10 +47,6 @@ def link_finder(text: str) -> dict[str, str]:
     }
 
 
-def _is_true(value: Any) -> bool:
-    return value is True or str(value).strip().lower() == "true"
-
-
 def _is_false(value: Any) -> bool:
     return value is False or str(value).strip().lower() == "false"
 
@@ -67,14 +69,18 @@ class Page:
     content: dict[str, str] = field(default_factory=_empty_content)
     front_matter: dict[str, Any] = field(default_factory=dict)
     unique_id: str = ""
+    tag_case: str = "keep"
 
     @classmethod
-    def load(cls, path: PathLike, root_dir: PathLike) -> Page:
+    def load(
+        cls, path: PathLike, root_dir: PathLike, tag_case: str = "keep"
+    ) -> Page:
         """Read and parse the page at ``path`` (absolute or wiki-root).
 
+        Tags are recased per ``tag_case`` (not in the file if it is locked).
         Raises FrontMatterError (with the page path) if its YAML is invalid.
         """
-        page = cls(path=str(path), root_dir=str(root_dir))
+        page = cls(path=str(path), root_dir=str(root_dir), tag_case=tag_case)
         page.relative_maker()
         page.read_markdown()
         page.get_yaml()
@@ -87,12 +93,18 @@ class Page:
     @property
     def locked(self) -> bool:
         """``lock: true`` pages are read-only: the tool never writes them."""
-        return _is_true(self.front_matter.get("lock"))
+        return is_true(self.front_matter.get("lock"))
 
     @property
     def accepts_backlinks(self) -> bool:
         """False when the page opts out with ``backlink: false``."""
         return not _is_false(self.front_matter.get("backlink", True))
+
+    @property
+    def tags(self) -> list[str]:
+        """Tag names in ``tag_case``, as stored in the database."""
+        tags = self.front_matter.get("tags")
+        return split_tags(recase_tags(tags, self.tag_case))
 
     @property
     def links_path(self) -> list[str]:
@@ -116,7 +128,9 @@ class Page:
 
     def get_yaml(self) -> None:
         try:
-            body, yaml_text, data, changed = pull_yaml(self.content["core"])
+            body, yaml_text, data, changed = pull_yaml(
+                self.content["core"], self.tag_case
+            )
         except FrontMatterError as exc:
             raise FrontMatterError(f"{self.rel_path}: {exc}") from exc
         self.content["core"] = body

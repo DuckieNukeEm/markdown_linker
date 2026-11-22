@@ -41,6 +41,7 @@ Or let the helper script create a `.venv` for you:
 | `--change-only` | Only process pages modified since the last run finished (`LAST_UPDATE` in the `config` table; all pages if the database is empty). Ignored with `--validate-database`. Does not detect deleted pages. |
 | `--deleted PATH ...` | Pages that were deleted or moved away (their old paths). |
 | `--types EXT ...` | File types allowed to receive a backlinks section. Default `.md`. |
+| `--tag-case MODE` | Recase tags: `keep` (default), `lower`, `upper` or `proper`. See TAG CASE below. |
 | `--dry-run` | Report which pages would change; write no files and no database rows. |
 | `--config KEY=VALUE ...` | Store settings in the `config` table, then exit. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
 | `--del-config KEY ...` | Delete settings from the `config` table, then exit. |
@@ -61,7 +62,7 @@ HOW IT WORKS
   "# Backlinks" section into every page that is linked to.
 
 WHERE SETTINGS COME FROM  (first match wins)
-  1. command-line flags        --root, --db, --types, --change-only ...
+  1. command-line flags        --root, --db, --types, --tag-case ...
   2. .backlinks                YAML file, found by walking up from the cwd
   3. config table in the DB    set with --config / removed with --del-config
   4. built-in defaults
@@ -71,6 +72,16 @@ WHERE SETTINGS COME FROM  (first match wins)
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
+  TAG_CASE: keep                         optional: keep, lower, upper, proper
+
+TAG CASE
+  Recases every tag, in the DB and in each page's front matter. A page is
+  only rewritten when a run reads it (FILES, --change-only, the hook) or
+  on --validate-database. Locked pages keep their tags; the DB is recased.
+
+MIND MAP
+  View mind_map: one row per edge, source_id -> target, where target_kind
+  is 'page' (a link to that page id) or 'tag' (the tag is the node).
 
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML

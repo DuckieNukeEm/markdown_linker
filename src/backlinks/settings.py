@@ -9,16 +9,19 @@ from typing import Any, Optional
 import yaml
 
 from backlinks.weave import DEFAULT_BACKLINK_FILE_TYPES
+from backlinks.yaml import TAG_CASES
 
 DOTFILE = ".backlinks"
 DB_KEY = "SQLLIGHT_DB_PATH"
 ROOT_KEY = "ROOT_DIR"
 TYPES_KEY = "BACKLINK_FILE_TYPES"
 CHANGE_ONLY_KEY = "CHANGE_ONLY"
+TAG_CASE_KEY = "TAG_CASE"
 RESERVED = frozenset({DB_KEY, "LAST_UPDATE", "LAST_RUN"})
 DEFAULTS: dict[str, Any] = {
     TYPES_KEY: list(DEFAULT_BACKLINK_FILE_TYPES),
     CHANGE_ONLY_KEY: False,
+    TAG_CASE_KEY: "keep",
 }
 _PATH_KEYS = (DB_KEY, ROOT_KEY)
 
@@ -28,7 +31,7 @@ HOW IT WORKS
   "# Backlinks" section into every page that is linked to.
 
 WHERE SETTINGS COME FROM  (first match wins)
-  1. command-line flags        --root, --db, --types, --change-only ...
+  1. command-line flags        --root, --db, --types, --tag-case ...
   2. .backlinks                YAML file, found by walking up from the cwd
   3. config table in the DB    set with --config / removed with --del-config
   4. built-in defaults
@@ -38,6 +41,16 @@ WHERE SETTINGS COME FROM  (first match wins)
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
+  TAG_CASE: keep                         optional: keep, lower, upper, proper
+
+TAG CASE
+  Recases every tag, in the DB and in each page's front matter. A page is
+  only rewritten when a run reads it (FILES, --change-only, the hook) or
+  on --validate-database. Locked pages keep their tags; the DB is recased.
+
+MIND MAP
+  View mind_map: one row per edge, source_id -> target, where target_kind
+  is 'page' (a link to that page id) or 'tag' (the tag is the node).
 
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
@@ -127,4 +140,9 @@ def resolve(
     merged[TYPES_KEY] = [str(t).lower() for t in types]
     if not isinstance(merged[CHANGE_ONLY_KEY], bool):
         raise SettingsError(f"{CHANGE_ONLY_KEY} must be true or false")
+    merged[TAG_CASE_KEY] = str(merged[TAG_CASE_KEY]).strip().lower()
+    if merged[TAG_CASE_KEY] not in TAG_CASES:
+        raise SettingsError(
+            f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
+        )
     return merged

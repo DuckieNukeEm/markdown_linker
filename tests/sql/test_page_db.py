@@ -15,7 +15,7 @@ def page_db(tmp_path: Path):
 
 
 def add_page(page_db: PageDB, uid: str, path: str, title: str = "") -> None:
-    page_db.update_md(uid, path, title or uid.upper(), "2024-01-01", "a, b")
+    page_db.update_md(uid, path, title or uid.upper(), "2024-01-01", ["a", "b"])
 
 
 def link(page_db: PageDB, source: str, target: str, backlink: bool = False):
@@ -39,7 +39,7 @@ def test_update_md_creates_record(page_db: PageDB) -> None:
 
 
 def test_update_md_without_creation_date_uses_now(page_db: PageDB) -> None:
-    page_db.update_md("a", "/a.md", "A", None, "")
+    page_db.update_md("a", "/a.md", "A", None, [])
     assert page_db.pull_md(["a"])[0]["creation_datetime"]
 
 
@@ -52,9 +52,22 @@ def test_update_md_updates_existing_record(page_db: PageDB) -> None:
     assert rows[0]["title"] == "Alpha 2"
 
 
-def test_update_md_stores_tags_as_text(page_db: PageDB) -> None:
-    page_db.update_md("a", "/a.md", "A", "2024", 2024)
-    assert page_db.pull_md(["a"])[0]["tags"] == "2024"
+def test_update_md_stores_tags_as_text_and_rows(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", "2024", ["ml", "AI"])
+    assert page_db.pull_md(["a"])[0]["tags"] == "ml, AI"
+    assert page_db.pull_tags("a") == ["ml", "AI"]
+
+
+def test_update_md_replaces_tags(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", None, ["x", "y"])
+    page_db.update_md("a", "/a.md", "A", None, ["y", "z"])
+    assert page_db.pull_tags("a") == ["y", "z"]
+
+
+def test_update_md_without_tags(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", None, [])
+    assert page_db.pull_md(["a"])[0]["tags"] is None
+    assert page_db.pull_tags("a") == []
 
 
 def test_pull_md_by_id_or_path(page_db: PageDB) -> None:
@@ -76,6 +89,7 @@ def test_delete_md_by_path(page_db: PageDB) -> None:
     add_page(page_db, "a", "/a.md")
     page_db.delete_md("/a.md")
     assert page_db.pull_md() == []
+    assert page_db.pull_tags("a") == []
 
 
 def test_add_counts(page_db: PageDB) -> None:
@@ -212,7 +226,7 @@ def test_queries_with_no_ids_return_empty(page_db: PageDB) -> None:
 def test_commit_persists(tmp_path: Path) -> None:
     path = tmp_path / "wiki.db"
     database = SQLlite(path)
-    PageDB(database).update_md("a", "/a.md", "A", None, None)
+    PageDB(database).update_md("a", "/a.md", "A", None, [])
     PageDB(database).commit()
     database.close()
     with SQLlite(path) as reopened:
@@ -272,3 +286,22 @@ def test_delete_config_removes_existing_keys(page_db: PageDB) -> None:
     assert page_db.delete_config(["A"]) == ["A"]
     assert page_db.delete_config(["B", "MISSING", "C"]) == ["B", "C"]
     assert page_db.load_config() == {}
+
+
+def test_mind_map_has_link_edges_and_tag_nodes(page_db: PageDB) -> None:
+    page_db.update_md("a", "/a.md", "A", None, ["ml"])
+    page_db.update_md("b", "/b.md", "B", None, ["ml", "ai"])
+    link(page_db, "a", "/b.md")
+    link(page_db, "a", "/ghost.md")  # no target page: not an edge
+    link(page_db, "a", "/a.md")  # self link: not an edge
+    link(page_db, "b", "/a.md", backlink=True)  # backlinks mirror links
+    edges = {
+        (r["source_id"], r["target"], r["target_kind"])
+        for r in page_db.pull_mind_map()
+    }
+    assert edges == {
+        ("a", "b", "page"),
+        ("a", "ml", "tag"),
+        ("b", "ml", "tag"),
+        ("b", "ai", "tag"),
+    }

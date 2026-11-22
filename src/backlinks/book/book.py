@@ -9,10 +9,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from backlinks.front_matter import FrontMatterError
 from backlinks.markdown import Page
 from backlinks.sql import PageDB
 from backlinks.utils import format_abs_path, format_rel_path
+from backlinks.yaml import FrontMatterError
 
 log = logging.getLogger(__name__)
 
@@ -33,6 +33,7 @@ class Book:
     root_dir: str
     binding: dict[str, Page] = field(default_factory=dict)
     skipped: list[str] = field(default_factory=list)
+    tag_case: str = "keep"
 
     def populate(self) -> None:
         """Open every file in ``files``; pages with bad YAML are skipped."""
@@ -41,7 +42,7 @@ class Book:
 
     def _open(self, rel_path: str) -> Optional[Page]:
         try:
-            page = Page.load(rel_path, self.root_dir)
+            page = Page.load(rel_path, self.root_dir, self.tag_case)
         except FrontMatterError as exc:
             log.warning("skipping page with invalid front matter: %s", exc)
             self.skipped.append(rel_path)
@@ -127,23 +128,23 @@ class Book:
         for page in self.binding.values():
             rows = page_db.pull_md([page.unique_id])
             row = rows[0] if rows else None
-            if row is None or _row_differs(row, page):
+            if row is None or _row_differs(row, page, page_db):
                 page_db.update_md(
                     page.unique_id,
                     page.rel_path,
                     _text(page.front_matter.get("title")),
                     _text(page.front_matter.get("dateCreated")),
-                    page.front_matter.get("tags"),
+                    page.tags,
                 )
             elif _counts_differ(row, page):
                 page_db.add_counts([page.unique_id])
 
 
-def _row_differs(row: dict[str, Any], page: Page) -> bool:
+def _row_differs(row: dict[str, Any], page: Page, page_db: PageDB) -> bool:
     return (
         row["file_path"] != page.rel_path
         or row["title"] != _text(page.front_matter.get("title"))
-        or row["tags"] != _text(page.front_matter.get("tags"))
+        or page_db.pull_tags(page.unique_id) != page.tags
     )
 
 

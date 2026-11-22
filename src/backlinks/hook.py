@@ -12,7 +12,13 @@ from typing import Optional
 
 from backlinks.book import DuplicateIdError
 from backlinks.main import load_settings, locate, run, setup_logging
-from backlinks.settings import HELP_TEXT, ROOT_KEY, TYPES_KEY, SettingsError
+from backlinks.settings import (
+    HELP_TEXT,
+    ROOT_KEY,
+    TAG_CASE_KEY,
+    TYPES_KEY,
+    SettingsError,
+)
 from backlinks.utils import format_abs_path
 from backlinks.utils.paths import HTML_SUFFIXES, MARKDOWN_SUFFIXES
 
@@ -100,7 +106,10 @@ def _hook() -> int:
     if not pages and not gone:
         return 0
     options = dict(
-        markdown_list=pages, deleted_list=gone, backlink_file_types=types
+        markdown_list=pages,
+        deleted_list=gone,
+        backlink_file_types=types,
+        tag_case=settings[TAG_CASE_KEY],
     )
     would = run(str(root), db_path, dry_run=True, **options)
     targets = {Path(format_abs_path(p, root)) for p in would}
