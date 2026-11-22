@@ -8,6 +8,7 @@ from backlinks.settings import (
     DB_KEY,
     DEFAULTS,
     SettingsError,
+    check_not_reserved,
     find_dotfile,
     load_dotfile,
     parse_assignments,
@@ -138,3 +139,14 @@ def test_resolve_page_types_default_and_normalized() -> None:
         "a",
         "b",
     ]
+
+
+def test_old_db_key_in_dotfile_names_the_rename(tmp_path: Path) -> None:
+    path = write_dotfile(tmp_path, "SQLLIGHT_DB_PATH: x.db\n")
+    with pytest.raises(SettingsError, match="renamed: use SQLITE_DB_PATH"):
+        load_dotfile(path)
+
+
+def test_old_db_key_in_config_names_the_rename() -> None:
+    with pytest.raises(SettingsError, match="renamed: use SQLITE_DB_PATH"):
+        check_not_reserved(["SQLLIGHT_DB_PATH"])

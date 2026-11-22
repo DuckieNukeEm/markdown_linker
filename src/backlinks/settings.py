@@ -1,24 +1,32 @@
-"""Where settings come from: CLI flags > .backlinks > config table > defaults."""
+"""Where settings come from: CLI flags > .backlinks > config table > defaults.
+
+``locate`` finds the .backlinks file and the DB, ``load_settings`` merges the
+sources for a run, and ``edit_config`` handles --config / --del-config.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import logging
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
 
+from backlinks.sql import PageDB, SQLite
 from backlinks.weave import DEFAULT_BACKLINK_FILE_TYPES
 from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES
 
 DOTFILE = ".backlinks"
-DB_KEY = "SQLLIGHT_DB_PATH"
+DB_KEY = "SQLITE_DB_PATH"
+OLD_DB_KEY = "SQLLIGHT_DB_PATH"  # misspelled name used before; now an error
 ROOT_KEY = "ROOT_DIR"
 TYPES_KEY = "BACKLINK_FILE_TYPES"
 CHANGE_ONLY_KEY = "CHANGE_ONLY"
 TAG_CASE_KEY = "TAG_CASE"
 PAGE_TYPES_KEY = "PAGE_TYPES"
-RESERVED = frozenset({DB_KEY, "LAST_UPDATE", "LAST_RUN"})
+RESERVED = frozenset({DB_KEY, OLD_DB_KEY, "LAST_UPDATE", "LAST_RUN"})
+_RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
 DEFAULTS: dict[str, Any] = {
     TYPES_KEY: list(DEFAULT_BACKLINK_FILE_TYPES),
     CHANGE_ONLY_KEY: False,
@@ -39,7 +47,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   4. built-in defaults
 
 .backlinks  (YAML mapping; relative paths resolve against its folder)
-  SQLLIGHT_DB_PATH: .git/backlinks.db    required
+  SQLITE_DB_PATH: .git/backlinks.db    required
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
@@ -67,7 +75,7 @@ MIND MAP
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
   backlinks --del-config KEY [KEY ...]
-  Neither runs a pass. SQLLIGHT_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
+  Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
 
 GIT PRE-COMMIT HOOK
   printf '#!/bin/sh\\nexec backlinks-hook\\n' > .git/hooks/pre-commit
@@ -80,6 +88,9 @@ GIT PRE-COMMIT HOOK
 EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
 """
+
+
+log = logging.getLogger(__name__)
 
 
 class SettingsError(ValueError):
@@ -106,6 +117,8 @@ def load_dotfile(path: Path) -> dict[str, Any]:
         raise SettingsError(f"{path}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise SettingsError(f"{path}: must be a YAML mapping of KEY: value")
+    if OLD_DB_KEY in data:
+        raise SettingsError(f"{path}: {_RENAMED}")
     if not data.get(DB_KEY):
         raise SettingsError(f"{path}: {DB_KEY} is required")
     data.setdefault(ROOT_KEY, ".")
@@ -132,6 +145,8 @@ def parse_assignments(items: Iterable[str]) -> dict[str, Any]:
 
 def check_not_reserved(keys: Iterable[str]) -> None:
     reserved = sorted(set(keys) & RESERVED)
+    if OLD_DB_KEY in reserved:
+        raise SettingsError(_RENAMED)
     if reserved:
         raise SettingsError(
             f"reserved key(s) {reserved}: set {DB_KEY} in {DOTFILE}; "
@@ -165,3 +180,45 @@ def resolve(
             f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
         )
     return merged
+
+
+def locate(db_flag: Optional[str], start: Path) -> tuple[dict, str]:
+    """The nearest .backlinks (or {}) and the DB path: --db, then .backlinks."""
+    found = find_dotfile(start)
+    dotfile = load_dotfile(found) if found else {}
+    db_path = db_flag or dotfile.get(DB_KEY)
+    if not db_path:
+        raise SettingsError(
+            f"no database: pass --db or create {DOTFILE} with {DB_KEY}"
+        )
+    return dotfile, str(Path(db_path).expanduser().resolve())
+
+
+def load_settings(cli_values: dict, dotfile: dict, db_path: str) -> dict:
+    """Resolved settings; ROOT_DIR is required."""
+    with SQLite(db_path) as database:
+        db_config = PageDB(database).load_config()
+    settings = resolve(cli_values, dotfile, db_config)
+    if not settings.get(ROOT_KEY):
+        raise SettingsError(f"no wiki root: pass --root or set {ROOT_KEY}")
+    return settings
+
+
+def edit_config(
+    db_path: str, sets: dict, deletes: Sequence[str], dotfile: dict
+) -> None:
+    """Apply --del-config, then --config, to the config table."""
+    check_not_reserved([*sets, *deletes])
+    with SQLite(db_path) as database:
+        page_db = PageDB(database)
+        removed = page_db.delete_config(deletes)
+        page_db.save_config(sets)
+        page_db.commit()
+    for key in deletes:
+        log.info("%s %s", "deleted" if key in removed else "not set:", key)
+    for key, value in sets.items():
+        log.info("stored %s = %r", key, value)
+        if key in dotfile:
+            log.warning(
+                "%s is also set in %s, which takes precedence", key, DOTFILE
+            )

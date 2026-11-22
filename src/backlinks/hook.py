@@ -4,6 +4,7 @@ rewrote, so the backlinks land in the same commit."""
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 import subprocess
 from collections.abc import Sequence
@@ -11,7 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from backlinks.book import DuplicateIdError
-from backlinks.main import load_settings, locate, run, setup_logging
+from backlinks.main import RunOptions, run, setup_logging
 from backlinks.settings import (
     HELP_TEXT,
     PAGE_TYPES_KEY,
@@ -19,9 +20,11 @@ from backlinks.settings import (
     TAG_CASE_KEY,
     TYPES_KEY,
     SettingsError,
+    load_settings,
+    locate,
 )
 from backlinks.utils import format_abs_path
-from backlinks.utils.paths import HTML_SUFFIXES, MARKDOWN_SUFFIXES
+from backlinks.utils.paths import wanted_suffixes, wants_html
 
 log = logging.getLogger(__name__)
 
@@ -59,10 +62,7 @@ def _pages(
     paths: Sequence[Path], root: Path, types: Sequence[str]
 ) -> list[str]:
     """Paths under ``root`` that backlinks reads, as absolute strings."""
-    wants_html = any(t in HTML_SUFFIXES for t in types)
-    suffixes = MARKDOWN_SUFFIXES | (
-        HTML_SUFFIXES if wants_html else frozenset()
-    )
+    suffixes = wanted_suffixes(True, wants_html(types))
     return [
         str(p)
         for p in (path.resolve() for path in paths)
@@ -106,14 +106,14 @@ def _hook() -> int:
     pages, gone = _pages(changed, root, types), _pages(deleted, root, types)
     if not pages and not gone:
         return 0
-    options = dict(
-        markdown_list=pages,
-        deleted_list=gone,
-        backlink_file_types=types,
+    options = RunOptions(
+        markdown_list=tuple(pages),
+        deleted_list=tuple(gone),
+        backlink_file_types=tuple(types),
         tag_case=settings[TAG_CASE_KEY],
-        page_types=settings[PAGE_TYPES_KEY],
+        page_types=tuple(settings[PAGE_TYPES_KEY]),
     )
-    would = run(str(root), db_path, dry_run=True, **options)
+    would = run(str(root), db_path, dataclasses.replace(options, dry_run=True))
     targets = {Path(format_abs_path(p, root)) for p in would}
     blocked = sorted(
         targets & _paths(_git(repo, "diff", "--name-only", "-z"), repo)
@@ -125,7 +125,7 @@ def _hook() -> int:
             ", ".join(str(p.relative_to(repo)) for p in blocked),
         )
         return 1
-    written = run(str(root), db_path, **options)
+    written = run(str(root), db_path, options)
     if written:
         _git(repo, "add", "--", *(format_abs_path(p, root) for p in written))
         log.info("updated and staged %d page(s)", len(written))

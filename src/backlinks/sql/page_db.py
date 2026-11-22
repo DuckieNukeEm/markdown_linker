@@ -1,4 +1,4 @@
-"""Page-level queries on top of SQLlite. Nothing here commits implicitly."""
+"""Page-level queries on top of SQLite. Nothing here commits implicitly."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from backlinks.sql.sqlite import Row, SQLlite, placeholders
+from backlinks.sql.sqlite import Row, SQLite, placeholders
 
-# Links a page points to, plus backlinks that point at it. For a backlink
-# row, unique_id is the page it points at and file_path is the page whose
-# backlinks section holds it (the linkage source).
+# For the pages in {ids}: their link rows, plus the backlink rows that list
+# them elsewhere (see the linkage comment in schema.py). In A -> B terms:
+#   link row:     unique_id=A, file_path=A's path,  source_id=A
+#   backlink row: unique_id=A (the linking page), file_path=B's path (the
+#                 page whose backlinks section lists A), source_id=B
 WEAVE_QUERY = """
 select mt.unique_id, mt.file_path, li.*
 from md_tracker mt
@@ -115,7 +117,7 @@ def _group(rows: list[Row]) -> dict[str, dict[str, Optional[str]]]:
 class PageDB:
     """Queries the rest of the package uses; call ``commit()`` to persist."""
 
-    db: SQLlite
+    db: SQLite
 
     def _in(self, query: str, values: Sequence[str], name: str) -> list[Row]:
         if not values:
@@ -189,14 +191,18 @@ class PageDB:
         self,
         source_id: str,
         source_to_target_link: str,
+        *,
         is_backlink: bool,
-        can_backlink: bool,
-        status: str,
+        can_backlink: bool = False,
+        status: str = "",
         delete: bool = False,
     ) -> None:
         """Create/update one linkage row, or delete it when ``delete``.
 
-        target_id is resolved from md_tracker by the link's file path.
+        ``source_id`` is the page whose file holds the link text: the linking
+        page for a link row, the listing page for a backlink row
+        (``is_backlink=True``). target_id is resolved from md_tracker by the
+        link's file path. See the linkage comment in schema.py.
         """
         key = [source_id, source_to_target_link, int(is_backlink)]
         if delete:

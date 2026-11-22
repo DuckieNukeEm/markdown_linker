@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import posixpath
 import re
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Union
 
@@ -75,7 +76,7 @@ def list_files(
     ``directory`` may be absolute or wiki-root relative. Hidden directories
     (e.g. .git) are skipped. With no filter flags, every file is returned.
     """
-    suffixes = _wanted_suffixes(is_markdown, is_html)
+    suffixes = wanted_suffixes(is_markdown, is_html)
     base = Path(directory)
     if not base.is_absolute() or not base.exists():
         base = Path(format_abs_path(directory, root_dir))
@@ -88,7 +89,14 @@ def list_files(
     )
 
 
-def _wanted_suffixes(is_markdown: bool, is_html: bool) -> frozenset[str] | None:
+def wants_html(types: Iterable[str]) -> bool:
+    """True when backlink file ``types`` include an HTML suffix, so HTML
+    pages must be read too."""
+    return any(t.lower() in HTML_SUFFIXES for t in types)
+
+
+def wanted_suffixes(is_markdown: bool, is_html: bool) -> frozenset[str] | None:
+    """Suffixes to read; None means every file."""
     if not (is_markdown or is_html):
         return None
     return (MARKDOWN_SUFFIXES if is_markdown else frozenset()) | (

@@ -1,16 +1,16 @@
-"""Tests for backlinks.sql.SQLlite."""
+"""Tests for backlinks.sql.SQLite."""
 
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from backlinks.sql import SQLlite
+from backlinks.sql import SQLite
 
 
 @pytest.fixture
 def db(tmp_path: Path):
-    database = SQLlite(tmp_path / "wiki.db")
+    database = SQLite(tmp_path / "wiki.db")
     yield database
     database.close()
 
@@ -23,44 +23,44 @@ def table_names(path: Path) -> set[str]:
 
 def test_requires_absolute_path() -> None:
     with pytest.raises(ValueError, match="absolute"):
-        SQLlite("relative/wiki.db")
+        SQLite("relative/wiki.db")
 
 
 def test_creates_database_and_tables(tmp_path: Path) -> None:
     path = tmp_path / "new.db"
-    SQLlite(path).close()
+    SQLite(path).close()
     assert path.exists()
     assert table_names(path) == {"md_tracker", "linkage", "config", "page_tag"}
 
 
 def test_opening_existing_database_keeps_data(tmp_path: Path) -> None:
     path = tmp_path / "wiki.db"
-    first = SQLlite(path)
+    first = SQLite(path)
     first.write("config", {"key": "k", "value": "v"})
     first.commit()
     first.close()
-    second = SQLlite(path)
+    second = SQLite(path)
     assert second.read_config() == {"k": "v"}
     second.close()
 
 
 def test_uncommitted_writes_are_not_persisted(tmp_path: Path) -> None:
     path = tmp_path / "wiki.db"
-    first = SQLlite(path)
+    first = SQLite(path)
     first.write("config", {"key": "k", "value": "v"})
     first.close()
-    second = SQLlite(path)
+    second = SQLite(path)
     assert second.read_config() == {}
     second.close()
 
 
-def test_read_whole_table(db: SQLlite) -> None:
+def test_read_whole_table(db: SQLite) -> None:
     db.write("config", {"key": "a", "value": "1"})
     db.write("config", {"key": "b", "value": "2"})
     assert [row["key"] for row in db.read("config")] == ["a", "b"]
 
 
-def test_read_single_and_multiple_records(db: SQLlite) -> None:
+def test_read_single_and_multiple_records(db: SQLite) -> None:
     for key in "abc":
         db.write("config", {"key": key, "value": key.upper()})
     assert db.read("config", "key", "b") == [{"key": "b", "value": "B"}]
@@ -68,41 +68,41 @@ def test_read_single_and_multiple_records(db: SQLlite) -> None:
     assert keys == ["a", "c"]
 
 
-def test_read_with_extra_condition(db: SQLlite) -> None:
+def test_read_with_extra_condition(db: SQLite) -> None:
     for key in "abc":
         db.write("config", {"key": key, "value": key})
     rows = db.read("config", extra=("value <> ?", ("b",)))
     assert [row["key"] for row in rows] == ["a", "c"]
 
 
-def test_delete_record(db: SQLlite) -> None:
+def test_delete_record(db: SQLite) -> None:
     db.write("config", {"key": "a", "value": "1"})
     db.delete("config", "key", "a")
     assert db.read("config") == []
 
 
-def test_update_inserts_then_replaces(db: SQLlite) -> None:
+def test_update_inserts_then_replaces(db: SQLite) -> None:
     db.update("config", {"key": "a", "value": "1"})
     db.update("config", {"key": "a", "value": "2"})
     assert db.read("config") == [{"key": "a", "value": "2"}]
 
 
-def test_sql_runs_custom_query(db: SQLlite) -> None:
+def test_sql_runs_custom_query(db: SQLite) -> None:
     db.write("config", {"key": "a", "value": "1"})
     assert db.sql("select count(*) as n from config") == [{"n": 1}]
 
 
-def test_rejects_unknown_table(db: SQLlite) -> None:
+def test_rejects_unknown_table(db: SQLite) -> None:
     with pytest.raises(ValueError, match="table"):
         db.read("users; drop table config")
 
 
-def test_rejects_unknown_column(db: SQLlite) -> None:
+def test_rejects_unknown_column(db: SQLite) -> None:
     with pytest.raises(ValueError, match="column"):
         db.write("config", {"key": "a", "evil) values(1);--": "x"})
 
 
-def test_linkage_unique_key_enforced(db: SQLlite) -> None:
+def test_linkage_unique_key_enforced(db: SQLite) -> None:
     row = {"source_id": "s", "source_to_target_link": "/t.md", "is_backlink": 0}
     db.write("linkage", row)
     with pytest.raises(sqlite3.IntegrityError):
@@ -110,7 +110,7 @@ def test_linkage_unique_key_enforced(db: SQLlite) -> None:
 
 
 def test_context_manager_closes(tmp_path: Path) -> None:
-    with SQLlite(tmp_path / "wiki.db") as database:
+    with SQLite(tmp_path / "wiki.db") as database:
         database.write("config", {"key": "a", "value": "1"})
         database.commit()
     with pytest.raises(sqlite3.ProgrammingError):
@@ -135,7 +135,7 @@ def test_old_md_tracker_gains_type_column(tmp_path: Path) -> None:
         conn.execute(
             "insert into md_tracker (unique_id, file_path) values ('a', '/a.md')"
         )
-    with SQLlite(path) as database:
+    with SQLite(path) as database:
         (row,) = database.read("md_tracker")
     assert "type" in columns(path, "md_tracker")
     assert (row["unique_id"], row["type"]) == ("a", None)
@@ -143,11 +143,11 @@ def test_old_md_tracker_gains_type_column(tmp_path: Path) -> None:
 
 def test_old_mind_map_view_is_replaced(tmp_path: Path) -> None:
     path = tmp_path / "old.db"
-    SQLlite(path).close()
+    SQLite(path).close()
     with sqlite3.connect(path) as conn:
         conn.execute("drop view mind_map")
         conn.execute("create view mind_map as select 1 as stale")
-    SQLlite(path).close()
+    SQLite(path).close()
     assert columns(path, "mind_map") == [
         "source_id",
         "source_title",

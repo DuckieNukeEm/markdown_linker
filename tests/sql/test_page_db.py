@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.sql import PageDB, SQLlite
+from backlinks.sql import PageDB, SQLite
 
 
 @pytest.fixture
 def page_db(tmp_path: Path):
-    database = SQLlite(tmp_path / "wiki.db")
+    database = SQLite(tmp_path / "wiki.db")
     yield PageDB(database)
     database.close()
 
@@ -19,7 +19,7 @@ def add_page(page_db: PageDB, uid: str, path: str, title: str = "") -> None:
 
 
 def link(page_db: PageDB, source: str, target: str, backlink: bool = False):
-    page_db.update_links(source, target, backlink, False, "Valid")
+    page_db.update_links(source, target, is_backlink=backlink, status="Valid")
 
 
 # ---------------------------------------------------------------------------
@@ -117,14 +117,18 @@ def test_update_links_creates_and_resolves_target_id(page_db: PageDB) -> None:
 
 
 def test_update_links_unknown_target_has_null_id(page_db: PageDB) -> None:
-    page_db.update_links("a", "https://x.org", False, False, "https")
+    page_db.update_links(
+        "a", "https://x.org", is_backlink=False, status="https"
+    )
     assert page_db.db.read("linkage")[0]["target_id"] is None
 
 
 def test_update_links_updates_existing_row(page_db: PageDB) -> None:
-    page_db.update_links("a", "/b.md", False, False, "Broken")
+    page_db.update_links("a", "/b.md", is_backlink=False, status="Broken")
     add_page(page_db, "b", "/b.md")
-    page_db.update_links("a", "/b.md", False, True, "Valid")
+    page_db.update_links(
+        "a", "/b.md", is_backlink=False, can_backlink=True, status="Valid"
+    )
     (row,) = page_db.db.read("linkage")
     assert (row["status"], row["can_backlink"], row["target_id"]) == (
         "Valid",
@@ -144,13 +148,13 @@ def test_update_links_link_and_backlink_are_separate_rows(
 def test_update_links_delete(page_db: PageDB) -> None:
     link(page_db, "a", "/b.md")
     link(page_db, "a", "/b.md", backlink=True)
-    page_db.update_links("a", "/b.md", True, False, "Valid", delete=True)
+    page_db.update_links("a", "/b.md", is_backlink=True, delete=True)
     (row,) = page_db.db.read("linkage")
     assert row["is_backlink"] == 0
 
 
 def test_update_links_delete_missing_is_noop(page_db: PageDB) -> None:
-    page_db.update_links("a", "/b.md", False, False, "Valid", delete=True)
+    page_db.update_links("a", "/b.md", is_backlink=False, delete=True)
     assert page_db.db.read("linkage") == []
 
 
@@ -225,11 +229,11 @@ def test_queries_with_no_ids_return_empty(page_db: PageDB) -> None:
 
 def test_commit_persists(tmp_path: Path) -> None:
     path = tmp_path / "wiki.db"
-    database = SQLlite(path)
+    database = SQLite(path)
     PageDB(database).update_md("a", "/a.md", "A", None, [])
     PageDB(database).commit()
     database.close()
-    with SQLlite(path) as reopened:
+    with SQLite(path) as reopened:
         assert len(PageDB(reopened).pull_md()) == 1
 
 

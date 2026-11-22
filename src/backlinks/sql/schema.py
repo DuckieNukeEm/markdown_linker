@@ -19,6 +19,15 @@ CREATE_STATEMENTS = (
     )
     """,
     "create index if not exists md_tracker_file_path on md_tracker(file_path)",
+    # linkage: one row per link written in a file. RULE: source_id is always
+    # the page whose file holds the link text; target_id is the page the link
+    # points at (looked up from source_to_target_link). Example, /a.md (id A)
+    # contains [B](/b.md) and so /b.md (id B) lists A under "# Backlinks":
+    #   link row:     source_id=A  source_to_target_link=/b.md  target_id=B
+    #                 is_backlink=0
+    #   backlink row: source_id=B  source_to_target_link=/a.md  target_id=A
+    #                 is_backlink=1   (B's file holds the "- [Alpha](/a.md)")
+    # can_backlink marks link rows whose target may receive a backlink.
     """
     create table if not exists linkage (
         source_id             varchar(32) not null,

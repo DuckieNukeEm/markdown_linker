@@ -11,6 +11,7 @@ from backlinks.utils import format_abs_path, format_rel_path
 from backlinks.utils.paths import PathLike
 from backlinks.yaml import (
     FrontMatterError,
+    is_false,
     is_true,
     normalize_type,
     pull_yaml,
@@ -46,10 +47,6 @@ def link_finder(text: str) -> dict[str, str]:
         angled or bare: title
         for title, angled, bare in LINK_REGEX.findall(mask_code(text))
     }
-
-
-def _is_false(value: Any) -> bool:
-    return value is False or str(value).strip().lower() == "false"
 
 
 def _link_target(path: str) -> str:
@@ -99,7 +96,7 @@ class Page:
     @property
     def accepts_backlinks(self) -> bool:
         """False when the page opts out with ``backlink: false``."""
-        return not _is_false(self.front_matter.get("backlink", True))
+        return not is_false(self.front_matter.get("backlink", True))
 
     @property
     def tags(self) -> list[str]:

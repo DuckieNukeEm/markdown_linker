@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from backlinks.hook import main
-from backlinks.sql import PageDB, SQLlite
+from backlinks.sql import PageDB, SQLite
 
 BETA_BACKLINK = "- [Alpha](/a.md)\n"
 
@@ -44,7 +44,7 @@ class Repo:
         db = self.path / ".git" / "backlinks.db"
         if not db.exists():
             return []
-        with SQLlite(db) as database:
+        with SQLite(db) as database:
             return PageDB(database).pull_md()
 
     def commit(self) -> None:
@@ -59,7 +59,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     git(path, "config", "user.email", "t@example.com")
     git(path, "config", "user.name", "t")
     r = Repo(path)
-    r.write(".backlinks", "SQLLIGHT_DB_PATH: .git/backlinks.db\n")
+    r.write(".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\n")
     r.write("a.md", page("a", "Alpha", "See [Beta](/b.md).\n"))
     r.write("b.md", page("b", "Beta", "Just text.\n"))
     git(path, "add", "a.md", "b.md")
@@ -128,7 +128,7 @@ def test_help_explains_setup(capsys: pytest.CaptureFixture) -> None:
 
 def test_tag_case_from_dotfile(repo: Repo) -> None:
     repo.write(
-        ".backlinks", "SQLLIGHT_DB_PATH: .git/backlinks.db\nTAG_CASE: upper\n"
+        ".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\nTAG_CASE: upper\n"
     )
     assert main([]) == 0
     assert "tags: T\n" in repo.read("a.md")

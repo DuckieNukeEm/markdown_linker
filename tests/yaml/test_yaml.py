@@ -9,6 +9,7 @@ from backlinks.yaml import (
     FrontMatterError,
     apply_case,
     dict_to_yaml,
+    is_false,
     normalize_type,
     pull_yaml,
     recase_tags,
@@ -381,3 +382,18 @@ def test_default_page_types() -> None:
         "connection",
         "howto",
     )
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (False, True),
+        ("false", True),
+        (" FALSE ", True),
+        (True, False),
+        ("no", False),
+        (None, False),
+    ],
+)
+def test_is_false(value, expected) -> None:
+    assert is_false(value) is expected

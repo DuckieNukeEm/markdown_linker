@@ -13,6 +13,7 @@ from backlinks.utils import (
     format_rel_path,
     list_files,
 )
+from backlinks.utils.paths import wanted_suffixes, wants_html
 
 
 @pytest.fixture
@@ -160,3 +161,15 @@ def test_list_files_accepts_wiki_root_relative_directory(wiki: Path) -> None:
 def test_list_files_skips_hidden_directories(wiki: Path) -> None:
     result = list_files(wiki, wiki, is_markdown=True)
     assert str(wiki / ".git" / "HEAD.md") not in result
+
+
+def test_wants_html() -> None:
+    assert wants_html([".md", ".HTML"]) is True
+    assert wants_html([".htm"]) is True
+    assert wants_html([".md"]) is False
+
+
+def test_wanted_suffixes() -> None:
+    assert wanted_suffixes(True, False) == {".md"}
+    assert wanted_suffixes(True, True) == {".md", ".html", ".htm"}
+    assert wanted_suffixes(False, False) is None

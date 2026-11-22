@@ -1,33 +1,37 @@
-"""Entry point: run one cross-linking pass over a wiki."""
+"""Entry point: run one cross-linking pass over a wiki.
+
+``run`` is the pipeline (see the README's "Code map" for the steps);
+``cli`` turns command-line flags and settings into a ``run`` call.
+"""
 
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import logging
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from backlinks.book import Book, DuplicateIdError
 from backlinks.settings import (
     CHANGE_ONLY_KEY,
     DB_KEY,
-    DOTFILE,
     HELP_TEXT,
     PAGE_TYPES_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
     TYPES_KEY,
     SettingsError,
-    check_not_reserved,
-    find_dotfile,
-    load_dotfile,
+    edit_config,
+    load_settings,
+    locate,
     parse_assignments,
-    resolve,
 )
-from backlinks.sql import PageDB, SQLlite
+from backlinks.sql import PageDB, SQLite
 from backlinks.utils import format_abs_path, format_rel_path, list_files
+from backlinks.utils.paths import wants_html
 from backlinks.weave import (
     DEFAULT_BACKLINK_FILE_TYPES,
     remove_md,
@@ -39,12 +43,38 @@ from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES
 
 log = logging.getLogger(__name__)
 
-HTML_TYPES = (".html", ".htm")
+
+@dataclasses.dataclass(frozen=True)
+class RunOptions:
+    """Everything a run needs besides the wiki root and the DB path.
+
+    Each field is also recorded in config under LAST_RUN (name upper-cased),
+    so adding a field here is all it takes to record it.
+    """
+
+    markdown_list: Sequence[str] = ()
+    validate_database: bool = False
+    deleted_list: Sequence[str] = ()
+    backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES
+    dry_run: bool = False
+    change_only: bool = False
+    tag_case: str = "keep"
+    page_types: Sequence[str] = DEFAULT_PAGE_TYPES
+
+    def as_config(self) -> dict[str, Any]:
+        """{FIELD_NAME: value} with sequences as lists (JSON-friendly)."""
+        return {
+            field.name.upper(): _jsonable(getattr(self, field.name))
+            for field in dataclasses.fields(self)
+        }
+
+
+def _jsonable(value: Any) -> Any:
+    return list(value) if isinstance(value, (list, tuple)) else value
 
 
 def _default_files(root: str, types: Sequence[str]) -> list[str]:
-    wants_html = any(t in HTML_TYPES for t in types)
-    return list_files(root, root, is_markdown=True, is_html=wants_html)
+    return list_files(root, root, is_markdown=True, is_html=wants_html(types))
 
 
 def _modified_after(path: str, root: str, cutoff: datetime) -> bool:
@@ -80,53 +110,46 @@ def select_files(
 
 
 def run(
-    root_dir: str,
-    db_path: str,
-    markdown_list: Optional[Sequence[str]] = None,
-    validate_database: bool = False,
-    deleted_list: Optional[Sequence[str]] = None,
-    backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
-    dry_run: bool = False,
-    change_only: bool = False,
-    tag_case: str = "keep",
-    page_types: Sequence[str] = DEFAULT_PAGE_TYPES,
+    root_dir: str, db_path: str, options: RunOptions = RunOptions()
 ) -> list[str]:
     """Run one pass and return the wiki paths of pages that were (or, with
-    ``dry_run``, would be) rewritten. Raises DuplicateIdError before any
-    change if two pages share an id."""
+    ``options.dry_run``, would be) rewritten. Raises DuplicateIdError before
+    any change if two pages share an id."""
     root = str(Path(root_dir).resolve())
-    types = tuple(t.lower() for t in backlink_file_types)
-    with SQLlite(db_path) as database:
+    types = tuple(t.lower() for t in options.backlink_file_types)
+    with SQLite(db_path) as database:
         page_db = PageDB(database)
-        last_run = {
-            "ROOT_DIR": root,
-            "SQLLIGHT_DB_PATH": str(db_path),
-            "MARKDOWN_LIST": list(markdown_list or []),
-            "VALIDATE_DATABASE": validate_database,
-            "DELETED_LIST": list(deleted_list or []),
-            "BACKLINK_FILE_TYPES": list(types),
-            "DRY_RUN": dry_run,
-            "CHANGE_ONLY": change_only,
-            "TAG_CASE": tag_case,
-            "PAGE_TYPES": list(page_types),
-        }
+        last_run = {"ROOT_DIR": root, DB_KEY: str(db_path)}
+        last_run.update(options.as_config())
+        last_run["BACKLINK_FILE_TYPES"] = list(types)
         page_db.save_config({"LAST_RUN": last_run})
         files = select_files(
-            page_db, root, types, markdown_list, validate_database, change_only
+            page_db,
+            root,
+            types,
+            options.markdown_list,
+            options.validate_database,
+            options.change_only,
         )
-        book = Book(files, root, tag_case=tag_case, page_types=page_types)
+        book = Book(
+            files,
+            root,
+            tag_case=options.tag_case,
+            page_types=options.page_types,
+        )
         book.populate()
         book.check_ids()
-        if validate_database:
+        if options.validate_database:
             validate_book(book, page_db)
-        if deleted_list:
-            remove_strand(book, page_db, deleted_list)
-            remove_md(page_db, deleted_list, root)
+        if options.deleted_list:
+            # remove_strand needs the deleted pages' md_tracker rows: run first.
+            remove_strand(book, page_db, options.deleted_list)
+            remove_md(page_db, options.deleted_list, root)
         book.validate(page_db)
         weave(book, page_db, types)
         book.validate(page_db)  # refresh counts after weave
-        changed = book.save_updates(dry_run=dry_run)
-        if not dry_run:
+        changed = book.save_updates(dry_run=options.dry_run)
+        if not options.dry_run:
             page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
     return changed
@@ -206,48 +229,6 @@ def setup_logging(quiet: bool) -> None:
     )
 
 
-def locate(db_flag: Optional[str], start: Path) -> tuple[dict, str]:
-    """The nearest .backlinks (or {}) and the DB path: --db, then .backlinks."""
-    found = find_dotfile(start)
-    dotfile = load_dotfile(found) if found else {}
-    db_path = db_flag or dotfile.get(DB_KEY)
-    if not db_path:
-        raise SettingsError(
-            f"no database: pass --db or create {DOTFILE} with {DB_KEY}"
-        )
-    return dotfile, str(Path(db_path).expanduser().resolve())
-
-
-def load_settings(cli_values: dict, dotfile: dict, db_path: str) -> dict:
-    """Resolved settings; ROOT_DIR is required."""
-    with SQLlite(db_path) as database:
-        db_config = PageDB(database).load_config()
-    settings = resolve(cli_values, dotfile, db_config)
-    if not settings.get(ROOT_KEY):
-        raise SettingsError(f"no wiki root: pass --root or set {ROOT_KEY}")
-    return settings
-
-
-def edit_config(
-    db_path: str, sets: dict, deletes: Sequence[str], dotfile: dict
-) -> None:
-    """Apply --del-config, then --config, to the config table."""
-    check_not_reserved([*sets, *deletes])
-    with SQLlite(db_path) as database:
-        page_db = PageDB(database)
-        removed = page_db.delete_config(deletes)
-        page_db.save_config(sets)
-        page_db.commit()
-    for key in deletes:
-        log.info("%s %s", "deleted" if key in removed else "not set:", key)
-    for key, value in sets.items():
-        log.info("stored %s = %r", key, value)
-        if key in dotfile:
-            log.warning(
-                "%s is also set in %s, which takes precedence", key, DOTFILE
-            )
-
-
 def cli(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
     setup_logging(args.quiet)
@@ -267,18 +248,17 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             dotfile,
             db_path,
         )
-        changed = run(
-            settings[ROOT_KEY],
-            db_path,
-            markdown_list=args.files,
+        options = RunOptions(
+            markdown_list=tuple(args.files),
             validate_database=args.validate_database,
-            deleted_list=args.deleted,
-            backlink_file_types=settings[TYPES_KEY],
+            deleted_list=tuple(args.deleted),
+            backlink_file_types=tuple(settings[TYPES_KEY]),
             dry_run=args.dry_run,
             change_only=settings[CHANGE_ONLY_KEY],
             tag_case=settings[TAG_CASE_KEY],
-            page_types=settings[PAGE_TYPES_KEY],
+            page_types=tuple(settings[PAGE_TYPES_KEY]),
         )
+        changed = run(settings[ROOT_KEY], db_path, options)
     except SettingsError as exc:
         log.error("%s", exc)
         return 1

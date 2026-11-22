@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from backlinks.book import Book, DuplicateIdError
-from backlinks.sql import PageDB, SQLlite
+from backlinks.sql import PageDB, SQLite
 
 
 def page_text(
@@ -35,7 +35,7 @@ def wiki(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def page_db(tmp_path: Path):
-    database = SQLlite(tmp_path / "wiki.db")
+    database = SQLite(tmp_path / "wiki.db")
     yield PageDB(database)
     database.close()
 
@@ -133,7 +133,7 @@ def test_validate_refreshes_counts_when_only_counts_differ(
     book = Book(["/a.md"], str(wiki))
     book.populate()
     book.validate(page_db)
-    page_db.update_links("a", "/b.md", False, False, "Valid")
+    page_db.update_links("a", "/b.md", is_backlink=False, status="Valid")
     book.validate(page_db)
     assert page_db.pull_md(["a"])[0]["links_nbr"] == 1
 

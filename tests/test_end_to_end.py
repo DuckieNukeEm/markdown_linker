@@ -1,5 +1,6 @@
 """End-to-end runs of backlinks.main.run against a temporary wiki."""
 
+import dataclasses
 import os
 import time
 from pathlib import Path
@@ -7,8 +8,8 @@ from pathlib import Path
 import pytest
 
 from backlinks.book import DuplicateIdError
-from backlinks.main import cli, run, select_files
-from backlinks.sql import PageDB, SQLlite
+from backlinks.main import RunOptions, cli, run, select_files
+from backlinks.sql import PageDB, SQLite
 
 
 def page_text(
@@ -41,17 +42,17 @@ class Wiki:
         return ["--root", str(self.root), "--db", str(self.db)]
 
     def run(self, **kwargs) -> list[str]:
-        return run(str(self.root), str(self.db), **kwargs)
+        return run(str(self.root), str(self.db), RunOptions(**kwargs))
 
     def linkage(self) -> set[tuple]:
-        with SQLlite(self.db) as database:
+        with SQLite(self.db) as database:
             return {
                 (r["source_id"], r["source_to_target_link"], r["is_backlink"])
                 for r in database.read("linkage")
             }
 
     def tracker(self) -> dict[str, dict]:
-        with SQLlite(self.db) as database:
+        with SQLite(self.db) as database:
             return {r["unique_id"]: r for r in PageDB(database).pull_md()}
 
 
@@ -368,7 +369,7 @@ def test_locked_page_keeps_backlink_after_source_drops_link(wiki: Wiki) -> None:
 
 
 def config(wiki: Wiki) -> dict:
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         return PageDB(database).load_config()
 
 
@@ -378,7 +379,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
     assert isinstance(stored.pop("LAST_UPDATE"), str)
     assert stored.pop("LAST_RUN") == {
         "ROOT_DIR": str(wiki.root.resolve()),
-        "SQLLIGHT_DB_PATH": str(wiki.db),
+        "SQLITE_DB_PATH": str(wiki.db),
         "MARKDOWN_LIST": ["/a.md"],
         "VALIDATE_DATABASE": False,
         "DELETED_LIST": [],
@@ -487,7 +488,7 @@ def test_cli_change_only(wiki: Wiki) -> None:
 
 
 def selected(wiki: Wiki, **kwargs) -> list[str]:
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         return select_files(
             PageDB(database), str(wiki.root.resolve()), (".md",), **kwargs
         )
@@ -507,7 +508,7 @@ def test_page_edited_after_run_is_selected(wiki: Wiki) -> None:
 
 def test_last_update_is_stamped_last(wiki: Wiki) -> None:
     wiki.run()
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         page_db = PageDB(database)
         stamp = page_db.last_update()
         newest_row = max(
@@ -528,7 +529,7 @@ def db_args(wiki: Wiki) -> list[str]:
 
 
 def write_dotfile(wiki: Wiki, extra: str = "") -> None:
-    text = f"SQLLIGHT_DB_PATH: wiki.db\nROOT_DIR: wiki\n{extra}"
+    text = f"SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n{extra}"
     (wiki.root.parent / ".backlinks").write_text(text, encoding="utf-8")
 
 
@@ -552,7 +553,7 @@ def test_cli_del_config_single_and_list(wiki: Wiki) -> None:
 
 
 @pytest.mark.parametrize("flag", ["--config", "--del-config"])
-@pytest.mark.parametrize("key", ["SQLLIGHT_DB_PATH", "LAST_UPDATE", "LAST_RUN"])
+@pytest.mark.parametrize("key", ["SQLITE_DB_PATH", "LAST_UPDATE", "LAST_RUN"])
 def test_cli_rejects_reserved_keys(wiki: Wiki, flag: str, key: str) -> None:
     item = f"{key}=x" if flag == "--config" else key
     assert cli([*db_args(wiki), flag, item]) == 1
@@ -640,7 +641,7 @@ def test_help_lays_out_how_it_works(capsys: pytest.CaptureFixture) -> None:
 
 
 def tags_in_db(wiki: Wiki, uid: str) -> list[str]:
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         return PageDB(database).pull_tags(uid)
 
 
@@ -702,7 +703,7 @@ def test_bad_tag_case_in_config_fails(wiki: Wiki) -> None:
 
 def test_mind_map_after_run(wiki: Wiki) -> None:
     wiki.run()
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         edges = {
             (r["source_id"], r["target"], r["target_kind"])
             for r in PageDB(database).pull_mind_map()
@@ -722,7 +723,7 @@ def typed(wiki: Wiki, rel: str, kind: str) -> str:
 
 
 def mind_map_types(wiki: Wiki) -> set[tuple]:
-    with SQLlite(wiki.db) as database:
+    with SQLite(wiki.db) as database:
         return {
             (r["source_title"], r["source_type"], r["target_kind"])
             + (r["target_title"], r["target_type"])
@@ -750,3 +751,13 @@ def test_page_types_setting_allows_custom_type(wiki: Wiki) -> None:
     cli([*db_args(wiki), "--config", "PAGE_TYPES=[essay]"])
     assert cli([*wiki.args, "-q"]) == 0
     assert ("Alpha", "essay", "page", "Beta", None) in mind_map_types(wiki)
+
+
+def test_run_options_fields_are_all_recorded(wiki: Wiki) -> None:
+    wiki.run()
+    recorded = set(config(wiki)["LAST_RUN"]) - {"ROOT_DIR", "SQLITE_DB_PATH"}
+    assert recorded == {f.name.upper() for f in dataclasses.fields(RunOptions)}
+
+
+def test_cli_rejects_old_db_key(wiki: Wiki) -> None:
+    assert cli([*db_args(wiki), "--config", "SQLLIGHT_DB_PATH=x"]) == 1

@@ -25,7 +25,7 @@ def remove_strand(book: Book, page_db: PageDB, paths: Sequence[str]) -> None:
         if is_backlink:
             _drop_from_live_page(book, row["file_path"], link)
         page_db.update_links(
-            row["source_id"], link, is_backlink, False, "", delete=True
+            row["source_id"], link, is_backlink=is_backlink, delete=True
         )
 
 

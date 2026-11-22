@@ -53,7 +53,13 @@ class FrontMatterError(ValueError):
 
 
 def is_true(value: Any) -> bool:
+    """``True`` or the text "true" (any case); front matter flags."""
     return value is True or str(value).strip().lower() == "true"
+
+
+def is_false(value: Any) -> bool:
+    """``False`` or the text "false" (any case); front matter flags."""
+    return value is False or str(value).strip().lower() == "false"
 
 
 def _proper(word: str) -> str:

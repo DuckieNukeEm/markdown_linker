@@ -9,8 +9,8 @@ if I have a number period space name colon, Im defining a function. For example 
 I eventually want to run this as a git hook so any files that have been changed since the last run are the ones that get operatred on. Keep that in mind, but don't build it in right now
 
 # A new folder(Subpackage) called sql contains classes and functions to read and write from an SQLight database.
-I want a class that does the following called SQLlite
-1. takes an input SQLLIGHT_DB_PATH (has to be aboslute), and checks to see if there is an sqllight database. autocommit needs to be False.
+I want a class that does the following called SQLite
+1. takes an input SQLITE_DB_PATH (has to be aboslute), and checks to see if there is an sqllight database. autocommit needs to be False.
 If it's there, user it via connect. If not, it will create a new sqlight database in that location using init_db and then call commit.
 It will check checks if the below three tables exists, if they don't. it will create the three tables, then call Commit.
 2. read: has a function to read from the tables
@@ -285,7 +285,7 @@ it's just a bunch of utilities/functions the centralizes reooccuring function in
 this is a main function, the one that orchastrates all the work and is what i sinvoked to "run" this program.
 It takes the following input
 * ROOT_DIR: The root directory that everything is releative too.
-* SQLLIGHT_DB_PATH: The path that the SQLight database will live
+* SQLITE_DB_PATH: The path that the SQLight database will live
 * MARKDOWN_LIST: a list of paths (Either aboslute or releative to ROOT_DIR) of markdown files to opperate on. Can be empty,
 * VALIDATE_DATABASE: a bool to validate that the database matches what is seen in ROOT_DIR. will set MARKDOWN_LIST to empty.
 * DELETED_LIST: a list of paths to detete
@@ -294,7 +294,7 @@ It takes the following input
 
 
 What Main should do is:
-1. call SQLlite class and pass in SQLLIGHT_DB_PATH.
+1. call SQLite class and pass in SQLITE_DB_PATH.
 2. If VALIDATE_DATABASE, will set MARKEDON_LIST to be empty
 2. if MARKDOWN_LIST is empty or blank, will call utils list_file at ROOT_DIR and populate MARKDOWN_LIST.
 3. Initate Book and then pass it the list from MARKDOWN_LIST and calles populate.

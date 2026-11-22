@@ -29,18 +29,18 @@ def placeholders(count: int) -> str:
     return ", ".join("?" * count)
 
 
-class SQLlite:
+class SQLite:
     """Connection to the backlinks database. Writes need ``commit()``."""
 
     def __init__(self, db_path: PathLike) -> None:
         self.path = Path(db_path)
         if not self.path.is_absolute():
-            raise ValueError(f"SQLLIGHT_DB_PATH must be absolute: {db_path}")
+            raise ValueError(f"SQLITE_DB_PATH must be absolute: {db_path}")
         self.conn = self.connect()
         self.init_db()
         self.commit()
 
-    def __enter__(self) -> SQLlite:
+    def __enter__(self) -> SQLite:
         return self
 
     def __exit__(self, *_: object) -> None:

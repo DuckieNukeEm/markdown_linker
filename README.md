@@ -68,7 +68,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   4. built-in defaults
 
 .backlinks  (YAML mapping; relative paths resolve against its folder)
-  SQLLIGHT_DB_PATH: .git/backlinks.db    required
+  SQLITE_DB_PATH: .git/backlinks.db    required
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
@@ -96,7 +96,7 @@ MIND MAP
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
   backlinks --del-config KEY [KEY ...]
-  Neither runs a pass. SQLLIGHT_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
+  Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
 
 GIT PRE-COMMIT HOOK
   printf '#!/bin/sh\nexec backlinks-hook\n' > .git/hooks/pre-commit
@@ -136,6 +136,66 @@ A backlinks section looks like this and is kept sorted by title:
 | `id` | Unique page id. Generated (32 hex chars) if missing. |
 | `backlink: false` | The page gets no backlinks section; any existing one is removed. |
 | `lock: true` | The page is read-only: the tool never writes to it. Its own links still create backlinks in other pages. A locked page missing `id`, `backlink` or `lock` is skipped with a warning. |
+
+## Code map
+
+All code is in `src/backlinks/`. Read `main.run` first, since it calls everything else
+in order.
+
+| Module | What it does |
+|---|---|
+| `main.py` | `run()` (the pipeline below), `RunOptions`, the `backlinks` CLI. |
+| `settings.py` | Where settings come from: `.backlinks`, the `config` table, defaults. Also `--config` / `--del-config`. |
+| `hook.py` | `backlinks-hook`: the git pre-commit hook. |
+| `book/` | `Book`: the pages open in this run. |
+| `markdown/` | `Page`: one markdown file, with its links and its backlinks section. |
+| `yaml/` | Front matter parsing and rendering, tag case, page `type`. |
+| `sql/` | `SQLite` (a thin, identifier-checked wrapper), `PageDB` (every query), `schema.py` (tables and views). |
+| `weave/` | Syncs links, `linkage` rows and backlinks sections (`weave.py`), and cleans up deleted pages (`cleanup.py`). |
+| `utils/` | Path helpers: wiki-root paths, listing files, link status. |
+| `bck/` | Old code kept for reference. Not packaged, not used. |
+
+### Glossary
+
+- **page**: one markdown file (`Page`).
+- **book**: the pages open in one run (`Book`).
+- **binding**: the book's `{wiki path: Page}` dict.
+- **weave**: make `linkage` and every backlinks section match the links on disk.
+- **pre_weave**: each open page's links as found on disk: `{page id: {link: title}}`.
+- **strand**: every `linkage` row owned by, or pointing at, a deleted page.
+- **wiki path**: a path from the wiki root, starting with `/` (`/not/ted.md`).
+
+### Tables and views
+
+- **`md_tracker`**: one row per page. Holds its id, path, title, tags, type, and link
+  and backlink counts.
+- **`linkage`**: one row per link written in a file, for both normal links and
+  backlinks. `source_id` is always the page whose file holds the link text. The
+  comment in `sql/schema.py` has a worked example.
+- **`page_tag`**: one row per page and tag.
+- **`config`**: settings (`--config`), `LAST_RUN` and `LAST_UPDATE`.
+- **`mind_map`** (view): page → page and page → tag edges, with titles and types.
+
+### Pipeline (`main.run`)
+
+1. `select_files`: decide which pages to open (all pages, `FILES`, or only changed
+   pages with `--change-only`).
+2. `book.populate`: open those pages and parse their front matter. Pages with bad
+   YAML are skipped.
+3. `book.check_ids`: stop before changing anything if two pages share an id.
+4. `validate_book` (`--validate-database` only): forget pages that are gone from disk.
+5. `remove_strand`, then `remove_md` (`--deleted`). `remove_strand` runs first because
+   it finds a deleted page's links through the page's `md_tracker` row.
+6. `book.validate`: bring `md_tracker` and `page_tag` in line with the open pages.
+7. `weave`: in three passes, record the backlinks already in files, plan the
+   differences, then apply them.
+8. `book.validate` again: refresh the link counts after the weave.
+9. `book.save_updates`: write the changed pages, unless it's a dry run.
+10. `stamp_last_update` and `commit`: these run last, so the files just written are not
+    newer than `LAST_UPDATE`.
+
+To debug a run, start with `--dry-run`. Then query the DB with `sqlite3`, for example
+`select * from linkage where source_id = '<id>'`.
 
 ## Development
 

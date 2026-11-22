@@ -123,7 +123,9 @@ def record_existing_backlinks(book: Book, page_db: PageDB) -> None:
             if normal != link:
                 page.link_del(link, backlink=True)
                 page.link_add(normal, title, backlink=True)
-            page_db.update_links(page.unique_id, normal, True, False, VALID)
+            page_db.update_links(
+                page.unique_id, normal, is_backlink=True, status=VALID
+            )
 
 
 def _clear_backlinks(page: Page, page_db: PageDB) -> None:
@@ -144,12 +146,15 @@ def plan_weave(
     backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES,
 ) -> WeavePlan:
     """Diff the links on disk (``wanted``) against stored ``rows``."""
-    rows = list(rows)
+    rows = list(rows)  # shapes: see WEAVE_QUERY in sql/page_db.py
+    # Link rows, keyed (linking page id, link as written).
     link_rows = {
         (r["unique_id"], r["source_to_target_link"]): r
         for r in rows
         if not r["is_backlink"]
     }
+    # Backlink rows: unique_id is the linking page, file_path the page whose
+    # backlinks section lists it, keyed (linking page id, listing page path).
     back_rows = [r for r in rows if r["is_backlink"]]
     stored_backs = {(r["unique_id"], r["file_path"]) for r in back_rows}
 
@@ -196,10 +201,14 @@ def plan_weave(
 def apply_weave(plan: WeavePlan, book: Book, page_db: PageDB) -> None:
     for row in plan.upsert_links:
         page_db.update_links(
-            row.source_id, row.link, False, row.can_backlink, row.status
+            row.source_id,
+            row.link,
+            is_backlink=False,
+            can_backlink=row.can_backlink,
+            status=row.status,
         )
     for source_id, link in plan.delete_links:
-        page_db.update_links(source_id, link, False, False, "", delete=True)
+        page_db.update_links(source_id, link, is_backlink=False, delete=True)
     for backlink in plan.backlinks:
         _add_backlink(backlink, book, page_db)
     for stale in plan.stale_backlinks:
@@ -209,7 +218,7 @@ def apply_weave(plan: WeavePlan, book: Book, page_db: PageDB) -> None:
         if page:
             page.link_del(stale.link, backlink=True)
         page_db.update_links(
-            stale.page_id, stale.link, True, False, "", delete=True
+            stale.page_id, stale.link, is_backlink=True, delete=True
         )
 
 
@@ -224,7 +233,9 @@ def _add_backlink(backlink: Backlink, book: Book, page_db: PageDB) -> None:
     ):
         return
     target.link_add(source.rel_path, _title(source), backlink=True)
-    page_db.update_links(target.unique_id, source.rel_path, True, False, VALID)
+    page_db.update_links(
+        target.unique_id, source.rel_path, is_backlink=True, status=VALID
+    )
 
 
 def refresh_backlink_titles(book: Book) -> None:
