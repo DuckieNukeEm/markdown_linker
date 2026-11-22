@@ -7,6 +7,7 @@ sources for a run, and ``edit_config`` handles --config / --del-config.
 from __future__ import annotations
 
 import logging
+import posixpath
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Optional
@@ -25,6 +26,7 @@ TYPES_KEY = "BACKLINK_FILE_TYPES"
 CHANGE_ONLY_KEY = "CHANGE_ONLY"
 TAG_CASE_KEY = "TAG_CASE"
 PAGE_TYPES_KEY = "PAGE_TYPES"
+MINDMAP_KEY = "MINDMAP_PAGE_LOC"
 RESERVED = frozenset({DB_KEY, OLD_DB_KEY, "LAST_UPDATE", "LAST_RUN"})
 _RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
 DEFAULTS: dict[str, Any] = {
@@ -32,6 +34,7 @@ DEFAULTS: dict[str, Any] = {
     CHANGE_ONLY_KEY: False,
     TAG_CASE_KEY: "keep",
     PAGE_TYPES_KEY: list(DEFAULT_PAGE_TYPES),
+    MINDMAP_KEY: None,
 }
 _PATH_KEYS = (DB_KEY, ROOT_KEY)
 
@@ -53,6 +56,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   CHANGE_ONLY: false                     optional
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
+  MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -67,10 +71,17 @@ PAGE TYPE
   connection, howto.
 
 MIND MAP
-  View mind_map: one row per edge, source -> target, with columns
-  source_id, source_title, source_type, target, target_title, target_type,
-  target_kind. target_kind is 'page' (target is a page id) or 'tag'
-  (the tag is the node; target_title and target_type are NULL).
+  View mind_map: one row per edge, source -> target. Columns: source_id,
+  source_title, source_type, source_path, source_tags, target, target_title,
+  target_type, target_path, target_tags, link_type. link_type is 'linked'
+  (target is a tracked page id) or 'tag' (the tag is the node; the other
+  target_* columns are NULL).
+  With MINDMAP_PAGE_LOC set (a .md path relative to ROOT_DIR), every run
+  rewrites that page, only if it changed, as a Wiki.js page holding the
+  graph in one ```json block. The page is generated, so backlinks never
+  reads it as a wiki page. Unset or deleted: the page stops being updated,
+  but the file is not removed. To draw it, paste the output of
+  backlinks --wikijs-snippet into Wiki.js Head HTML (see the README).
 
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
@@ -179,7 +190,24 @@ def resolve(
         raise SettingsError(
             f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
         )
+    merged[MINDMAP_KEY] = _mind_map_page(merged[MINDMAP_KEY])
     return merged
+
+
+def _mind_map_page(value: Any) -> Optional[str]:
+    """MINDMAP_PAGE_LOC as a wiki path ('/maps/mind.md'); None or '' is off.
+
+    Relative to ROOT_DIR; '..' cannot climb above it.
+    """
+    if value is None or value == "":
+        return None
+    path = posixpath.normpath("/" + str(value).strip().lstrip("/"))
+    if not isinstance(value, str) or not path.endswith(".md"):
+        raise SettingsError(
+            f"{MINDMAP_KEY} must be a .md path relative to {ROOT_KEY}, "
+            f"got {value!r}"
+        )
+    return path
 
 
 def locate(db_flag: Optional[str], start: Path) -> tuple[dict, str]:

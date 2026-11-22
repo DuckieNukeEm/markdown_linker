@@ -9,6 +9,7 @@ import pytest
 
 from backlinks.book import DuplicateIdError
 from backlinks.main import RunOptions, cli, run, select_files
+from backlinks.mind_map import parse_page
 from backlinks.sql import PageDB, SQLite
 
 
@@ -398,6 +399,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
             "connection",
             "howto",
         ],
+        "MINDMAP_PAGE_LOC": None,
     }
     assert stored == {}
 
@@ -705,10 +707,10 @@ def test_mind_map_after_run(wiki: Wiki) -> None:
     wiki.run()
     with SQLite(wiki.db) as database:
         edges = {
-            (r["source_id"], r["target"], r["target_kind"])
+            (r["source_id"], r["target"], r["link_type"])
             for r in PageDB(database).pull_mind_map()
         }
-    assert edges == {("a", "b", "page"), ("a", "t", "tag"), ("b", "t", "tag")}
+    assert edges == {("a", "b", "linked"), ("a", "t", "tag"), ("b", "t", "tag")}
 
 
 # ---------------------------------------------------------------------------
@@ -725,10 +727,10 @@ def typed(wiki: Wiki, rel: str, kind: str) -> str:
 def mind_map_types(wiki: Wiki) -> set[tuple]:
     with SQLite(wiki.db) as database:
         return {
-            (r["source_title"], r["source_type"], r["target_kind"])
+            (r["source_title"], r["source_type"], r["link_type"])
             + (r["target_title"], r["target_type"])
             for r in PageDB(database).pull_mind_map()
-            if r["target_kind"] == "page"
+            if r["link_type"] == "linked"
         }
 
 
@@ -736,7 +738,9 @@ def test_mind_map_shows_page_types(wiki: Wiki) -> None:
     typed(wiki, "/a.md", "note")
     typed(wiki, "/b.md", "Quote")
     wiki.run()
-    assert mind_map_types(wiki) == {("Alpha", "note", "page", "Beta", "quote")}
+    assert mind_map_types(wiki) == {
+        ("Alpha", "note", "linked", "Beta", "quote")
+    }
 
 
 def test_page_type_does_not_rewrite_pages(wiki: Wiki) -> None:
@@ -750,7 +754,7 @@ def test_page_types_setting_allows_custom_type(wiki: Wiki) -> None:
     typed(wiki, "/a.md", "essay")
     cli([*db_args(wiki), "--config", "PAGE_TYPES=[essay]"])
     assert cli([*wiki.args, "-q"]) == 0
-    assert ("Alpha", "essay", "page", "Beta", None) in mind_map_types(wiki)
+    assert ("Alpha", "essay", "linked", "Beta", None) in mind_map_types(wiki)
 
 
 def test_run_options_fields_are_all_recorded(wiki: Wiki) -> None:
@@ -761,3 +765,72 @@ def test_run_options_fields_are_all_recorded(wiki: Wiki) -> None:
 
 def test_cli_rejects_old_db_key(wiki: Wiki) -> None:
     assert cli([*db_args(wiki), "--config", "SQLLIGHT_DB_PATH=x"]) == 1
+
+
+MAP = "/maps/mind-map.md"
+
+
+def map_graph(wiki: Wiki) -> dict:
+    return parse_page(wiki.read(MAP))
+
+
+def test_no_mind_map_page_unless_set(wiki: Wiki) -> None:
+    wiki.run()
+    assert not (wiki.root / "maps").exists()
+
+
+def test_mind_map_page_is_written_and_reported(wiki: Wiki) -> None:
+    assert wiki.run(mindmap_page_loc=MAP) == ["/b.md", MAP]
+    graph = map_graph(wiki)
+    assert {(e["from"], e["to"]) for e in graph["edges"]} == {
+        ("a", "b"),
+        ("a", "tag:t"),
+        ("b", "tag:t"),
+    }
+    assert wiki.run(mindmap_page_loc=MAP) == []  # unchanged: not rewritten
+
+
+def test_mind_map_page_dry_run(wiki: Wiki) -> None:
+    assert wiki.run(mindmap_page_loc=MAP, dry_run=True) == ["/b.md", MAP]
+    assert not (wiki.root / "maps").exists()
+
+
+def test_mind_map_page_is_not_processed_as_a_page(wiki: Wiki) -> None:
+    wiki.write("/a.md", page_text("a", "Alpha", f"[Map]({MAP}) [B](/b.md)\n"))
+    wiki.run(mindmap_page_loc=MAP)
+    text = wiki.read(MAP)
+    assert wiki.run(mindmap_page_loc=MAP, validate_database=True) == []
+    assert wiki.read(MAP) == text
+    assert "# Backlinks" not in text and text.count("\nid:") == 1
+    assert "tag:t" in text and len(wiki.tracker()) == 2
+
+
+def test_cli_mind_map_from_config_then_deleted(wiki: Wiki) -> None:
+    cli([*db_args(wiki), "--config", f"MINDMAP_PAGE_LOC={MAP}"])
+    assert cli([*wiki.args, "-q"]) == 0
+    assert map_graph(wiki)["nodes"]
+    cli([*db_args(wiki), "--del-config", "MINDMAP_PAGE_LOC"])
+    wiki.write("/c.md", page_text("c", "Gamma"))
+    before = wiki.read(MAP)
+    assert cli([*wiki.args, "-q"]) == 0
+    assert wiki.read(MAP) == before  # no longer generated (file is kept)
+
+
+@pytest.mark.parametrize("flag", ["--mindmap-page-loc", "--MINDMAP_PAGE_LOC"])
+def test_cli_mind_map_flag(wiki: Wiki, flag: str) -> None:
+    assert cli([*wiki.args, flag, "maps/mind-map.md", "-q"]) == 0
+    assert map_graph(wiki)["nodes"]
+
+
+def test_cli_rejects_bad_mind_map_page(wiki: Wiki) -> None:
+    assert cli([*wiki.args, "--mindmap-page-loc", "map.txt"]) == 1
+
+
+def test_cli_prints_wikijs_snippet_without_a_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)  # no .backlinks, no --db
+    assert cli(["--wikijs-snippet"]) == 0
+    out = capsys.readouterr().out
+    assert "backlinks_mind_map" in out and "<script>" in out
+    assert list(tmp_path.iterdir()) == []  # no DB created

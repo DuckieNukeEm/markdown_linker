@@ -152,8 +152,12 @@ def test_old_mind_map_view_is_replaced(tmp_path: Path) -> None:
         "source_id",
         "source_title",
         "source_type",
+        "source_path",
+        "source_tags",
         "target",
         "target_title",
         "target_type",
-        "target_kind",
+        "target_path",
+        "target_tags",
+        "link_type",
     ]

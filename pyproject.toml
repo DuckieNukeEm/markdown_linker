@@ -35,6 +35,9 @@ where = ["src"]
 include = ["backlinks*"]
 exclude = ["backlinks.bck*"]
 
+[tool.setuptools.package-data]
+backlinks = ["mind_map/*.html"]
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

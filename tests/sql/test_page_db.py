@@ -300,11 +300,11 @@ def test_mind_map_has_link_edges_and_tag_nodes(page_db: PageDB) -> None:
     link(page_db, "a", "/a.md")  # self link: not an edge
     link(page_db, "b", "/a.md", backlink=True)  # backlinks mirror links
     edges = {
-        (r["source_id"], r["target"], r["target_kind"])
+        (r["source_id"], r["target"], r["link_type"])
         for r in page_db.pull_mind_map()
     }
     assert edges == {
-        ("a", "b", "page"),
+        ("a", "b", "linked"),
         ("a", "ml", "tag"),
         ("b", "ml", "tag"),
         ("b", "ai", "tag"),
@@ -331,10 +331,10 @@ def test_mind_map_carries_titles_and_types(page_db: PageDB) -> None:
         "target",
         "target_title",
         "target_type",
-        "target_kind",
+        "link_type",
     )
     rows = {tuple(r[c] for c in cols) for r in page_db.pull_mind_map()}
     assert rows == {
-        ("a", "Maxim", "note", "b", "Book", "quote", "page"),
+        ("a", "Maxim", "note", "b", "Book", "quote", "linked"),
         ("a", "Maxim", "note", "writing", None, None, "tag"),
     }

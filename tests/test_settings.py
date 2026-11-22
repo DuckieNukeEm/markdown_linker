@@ -150,3 +150,28 @@ def test_old_db_key_in_dotfile_names_the_rename(tmp_path: Path) -> None:
 def test_old_db_key_in_config_names_the_rename() -> None:
     with pytest.raises(SettingsError, match="renamed: use SQLITE_DB_PATH"):
         check_not_reserved(["SQLLIGHT_DB_PATH"])
+
+
+def test_mind_map_page_unset_by_default() -> None:
+    assert resolve({}, {}, {})["MINDMAP_PAGE_LOC"] is None
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("maps/mind.md", "/maps/mind.md"),
+        (" /Mind-Map.md ", "/Mind-Map.md"),
+        ("../../up.md", "/up.md"),  # cannot escape ROOT_DIR
+        ("", None),  # --config MINDMAP_PAGE_LOC= disables it
+    ],
+)
+def test_mind_map_page_is_a_wiki_path(value: str, expected) -> None:
+    assert resolve({}, {}, {"MINDMAP_PAGE_LOC": value})["MINDMAP_PAGE_LOC"] == (
+        expected
+    )
+
+
+@pytest.mark.parametrize("value", ["maps/mind.txt", 3, ["a.md"], "/"])
+def test_mind_map_page_rejects_non_markdown(value) -> None:
+    with pytest.raises(SettingsError, match="MINDMAP_PAGE_LOC"):
+        resolve({}, {}, {"MINDMAP_PAGE_LOC": value})

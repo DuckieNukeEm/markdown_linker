@@ -35,6 +35,7 @@ class Book:
     skipped: list[str] = field(default_factory=list)
     tag_case: str = "keep"
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
+    excluded: Sequence[str] = ()  # wiki paths never opened as pages
 
     def populate(self) -> None:
         """Open every file in ``files``; pages with bad YAML are skipped."""
@@ -42,6 +43,8 @@ class Book:
             self._open(format_rel_path(file, self.root_dir))
 
     def _open(self, rel_path: str) -> Optional[Page]:
+        if rel_path in self.excluded:
+            return None  # generated (the mind map page): never a wiki page
         try:
             page = Page.load(rel_path, self.root_dir, self.tag_case)
         except FrontMatterError as exc:

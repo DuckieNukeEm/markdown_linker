@@ -1,0 +1,340 @@
+<!--
+  backlinks mind map viewer. Paste into Wiki.js: Administration > Theme >
+  Code Injection > Head HTML Injection, then Apply. It does nothing on pages
+  without the backlinks_mind_map JSON block, and only then loads vis-network.
+  Views: Pages (links + tags), Tag hubs (tags sized by page count), Tag index
+  (a list). Open a view directly with #pages, #tag-hubs or #tag-index.
+-->
+<script>
+(function () {
+  "use strict";
+  var MARKER = "backlinks_mind_map";
+  var VIS_URL =
+    "https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js";
+  var MODES = [
+    ["pages", "Pages"],
+    ["tag-hubs", "Tag hubs"],
+    ["tag-index", "Tag index"],
+  ];
+  var PALETTE = {
+    note: "#4e79a7", quote: "#f28e2b", book: "#e15759", landing: "#76b7b2",
+    recipe: "#59a14f", idea: "#edc948", plan: "#b07aa1",
+    connection: "#ff9da7", howto: "#9c755f", untyped: "#9aa0a6",
+    tag: "#c9b8a6",
+  };
+  var DIM = "rgba(160,160,160,0.15)";
+
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      node.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function hashColor(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+    return "hsl(" + h + ",55%,55%)";
+  }
+
+  function groupOf(n) {
+    return n.kind === "tag" ? "tag" : n.type || "untyped";
+  }
+
+  function colorOf(group) {
+    return PALETTE[group] || hashColor(group);
+  }
+
+  function findBlock() {
+    var codes = document.querySelectorAll("pre code.language-json");
+    for (var i = 0; i < codes.length; i++) {
+      try {
+        var data = JSON.parse(codes[i].textContent);
+        if (data && data[MARKER] === 1) {
+          return { pre: codes[i].closest("pre"), data: data };
+        }
+      } catch (e) { /* not our block */ }
+    }
+    return null;
+  }
+
+  function loadVis(done) {
+    if (window.vis && window.vis.Network) return done();
+    var s = el("script", { src: VIS_URL });
+    s.addEventListener("load", function () { done(); });
+    s.addEventListener("error", function () {
+      done(new Error("could not load " + VIS_URL));
+    });
+    document.head.appendChild(s);
+  }
+
+  // ---- graph data per view ------------------------------------------------
+
+  function index(data) {
+    var byId = {}, pagesOfTag = {};
+    data.nodes.forEach(function (n) { byId[n.id] = n; });
+    data.edges.forEach(function (e) {
+      if (e.kind !== "tag") return;
+      (pagesOfTag[e.to] = pagesOfTag[e.to] || []).push(e.from);
+    });
+    return { byId: byId, pagesOfTag: pagesOfTag };
+  }
+
+  function tooltip(n, count) {
+    if (n.kind === "tag") return "tag: " + n.title + " (" + count + " pages)";
+    return [n.title || n.id, "type: " + (n.type || "none"), n.path].join("\n");
+  }
+
+  function visNode(n, idx, hub) {
+    var count = (idx.pagesOfTag[n.id] || []).length;
+    var group = groupOf(n);
+    var isTag = n.kind === "tag";
+    var node = {
+      id: n.id,
+      label: isTag && hub ? n.title + " (" + count + ")" : n.title || n.id,
+      title: tooltip(n, count),
+      legend: group,  // not "group": vis would recolour by its own palette
+      color: colorOf(group),
+      shape: isTag && !hub ? "box" : "dot",
+    };
+    if (hub) node.value = isTag ? count : 1;
+    return node;
+  }
+
+  function graphFor(mode, data, idx) {
+    if (mode === "pages") {
+      return {
+        nodes: data.nodes.map(function (n) { return visNode(n, idx, false); }),
+        edges: data.edges.map(function (e) {
+          return { from: e.from, to: e.to, dashes: e.kind === "tag",
+                   arrows: e.kind === "linked" ? "to" : "" };
+        }),
+      };
+    }
+    var tagged = {};
+    data.edges.forEach(function (e) { if (e.kind === "tag") tagged[e.from] = true; });
+    return {
+      nodes: data.nodes
+        .filter(function (n) { return n.kind === "tag" || tagged[n.id]; })
+        .map(function (n) { return visNode(n, idx, true); }),
+      edges: data.edges
+        .filter(function (e) { return e.kind === "tag"; })
+        .map(function (e) { return { from: e.from, to: e.to }; }),
+    };
+  }
+
+  // ---- the viewer ---------------------------------------------------------
+
+  var BUTTON_STYLE = "padding:4px 10px;border:1px solid #888;border-radius:4px;" +
+    "background:transparent;color:inherit;cursor:pointer";
+
+  function build(pre, data) {
+    var idx = index(data);
+    var root = el("div", { class: "bl-mindmap" });
+    var bar = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0" });
+    var buttons = {};
+    MODES.forEach(function (m) {
+      var b = el("button", { type: "button", style: BUTTON_STYLE }, m[1]);
+      b.addEventListener("click", function () { show(m[0]); });
+      buttons[m[0]] = b;
+      bar.appendChild(b);
+    });
+    var listId = "bl-mindmap-names";
+    var search = el("input", { type: "search", list: listId,
+      placeholder: "Search page or tag…", style: "flex:1;min-width:180px;padding:4px 8px" });
+    var names = el("datalist", { id: listId });
+    bar.appendChild(search);
+    bar.appendChild(names);
+    var legend = el("div", { style: "display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:4px 0 8px" });
+    var canvas = el("div", { style: "height:80vh;border:1px solid rgba(128,128,128,.4);border-radius:4px" });
+    var list = el("div", { style: "display:none" });
+    [bar, legend, canvas, list].forEach(function (c) { root.appendChild(c); });
+    pre.replaceWith(root);
+
+    var fontColor = getComputedStyle(root).color || "#333";
+    var net = null, nodes = null, edges = null, mode = null, labelToId = {};
+
+    function fillNames(visNodes) {
+      names.replaceChildren();
+      labelToId = {};
+      visNodes.forEach(function (v) {
+        var n = idx.byId[v.id];
+        var label = n.kind === "tag" ? "#" + n.title : n.title || n.id;
+        labelToId[label.toLowerCase()] = n.id;
+        names.appendChild(el("option", { value: label }));
+      });
+    }
+
+    function fillLegend(visNodes) {
+      var counts = {};
+      visNodes.forEach(function (n) { counts[n.legend] = (counts[n.legend] || 0) + 1; });
+      legend.replaceChildren();
+      Object.keys(counts).sort().forEach(function (g) {
+        var item = el("span", { style: "display:inline-flex;align-items:center;gap:4px" });
+        item.appendChild(el("span", { style: "width:10px;height:10px;border-radius:50%;" +
+          "display:inline-block;background:" + colorOf(g) }));
+        item.appendChild(document.createTextNode(g + " (" + counts[g] + ")"));
+        legend.appendChild(item);
+      });
+    }
+
+    function paint(keep) {
+      nodes.update(nodes.get().map(function (n) {
+        var on = !keep || keep[n.id];
+        return { id: n.id, color: on ? colorOf(n.legend) : DIM,
+                 font: { color: on ? fontColor : DIM } };
+      }));
+      edges.update(edges.get().map(function (e) {
+        return { id: e.id, hidden: !!keep && !(keep[e.from] && keep[e.to]) };
+      }));
+    }
+
+    function reset() {
+      if (!nodes) return;
+      paint(null);
+      net.unselectAll();
+      net.fit({ animation: true });
+    }
+
+    function focus(id) {
+      if (!nodes || !nodes.get(id)) return;
+      var keep = {};
+      keep[id] = true;
+      net.getConnectedNodes(id).forEach(function (n) { keep[n] = true; });
+      paint(keep);
+      net.selectNodes(Object.keys(keep));
+      net.focus(id, { scale: 1.1, animation: true });
+    }
+
+    function drawGraph() {
+      var g = graphFor(mode, data, idx);
+      nodes = new vis.DataSet(g.nodes);
+      edges = new vis.DataSet(g.edges);
+      fillNames(g.nodes);
+      fillLegend(g.nodes);
+      var options = {
+        nodes: { size: 10, font: { size: 12, color: fontColor },
+                 scaling: { min: 6, max: 45, label: { enabled: true, min: 12, max: 28 } } },
+        edges: { smooth: false, color: { color: "rgba(128,128,128,.5)" } },
+        interaction: { hover: true, tooltipDelay: 150 },
+        physics: { solver: "forceAtlas2Based", stabilization: { iterations: 250 } },
+      };
+      if (net) net.destroy();
+      net = new vis.Network(canvas, { nodes: nodes, edges: edges }, options);
+      net.once("stabilizationIterationsDone", function () {
+        net.setOptions({ physics: false });
+      });
+      net.on("click", function (p) {
+        if (p.nodes.length) focus(p.nodes[0]); else reset();
+      });
+      net.on("doubleClick", function (p) {
+        var n = idx.byId[p.nodes[0]];
+        if (n && n.path) location.href = n.path;
+      });
+    }
+
+    function byTitle(a, b) {
+      return (a.title || "").localeCompare(b.title || "");
+    }
+
+    function drawIndex() {
+      list.replaceChildren();
+      var tags = Object.keys(idx.pagesOfTag)
+        .map(function (id) { return idx.byId[id]; })
+        .filter(Boolean)
+        .sort(byTitle);
+      tags.forEach(function (tag) {
+        var pages = idx.pagesOfTag[tag.id]
+          .map(function (id) { return idx.byId[id]; })
+          .filter(Boolean)
+          .sort(byTitle);
+        var box = el("details", { "data-tag": tag.title.toLowerCase() });
+        box.appendChild(el("summary", { style: "cursor:pointer" },
+          tag.title + " (" + pages.length + ")"));
+        var ul = el("ul");
+        pages.forEach(function (p) {
+          var li = el("li", { "data-title": (p.title || "").toLowerCase() });
+          li.appendChild(el("a", { href: p.path }, p.title || p.id));
+          if (p.type) li.appendChild(document.createTextNode(" · " + p.type));
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+        list.appendChild(box);
+      });
+      names.replaceChildren();
+      legend.replaceChildren(document.createTextNode(tags.length + " tags"));
+    }
+
+    function filterIndex(q) {
+      list.querySelectorAll("details").forEach(function (box) {
+        var tagHit = box.getAttribute("data-tag").indexOf(q) >= 0;
+        var pageHit = false;
+        box.querySelectorAll("li").forEach(function (li) {
+          var hit = !q || tagHit || li.getAttribute("data-title").indexOf(q) >= 0;
+          li.style.display = hit ? "" : "none";
+          pageHit = pageHit || hit;
+        });
+        box.style.display = !q || tagHit || pageHit ? "" : "none";
+        box.open = !!q && (tagHit || pageHit);
+      });
+    }
+
+    function runSearch() {
+      var q = search.value.trim().toLowerCase();
+      if (mode === "tag-index") return filterIndex(q);
+      if (!q) return reset();
+      var id = labelToId[q];
+      if (!id) {
+        var match = Object.keys(labelToId).filter(function (l) {
+          return l.indexOf(q) >= 0;
+        })[0];
+        id = match && labelToId[match];
+      }
+      if (id) focus(id);
+    }
+
+    function show(next) {
+      mode = next;
+      Object.keys(buttons).forEach(function (k) {
+        buttons[k].style.fontWeight = k === mode ? "bold" : "normal";
+        buttons[k].style.background = k === mode ? "rgba(128,128,128,.25)" : "transparent";
+      });
+      search.value = "";
+      var isIndex = mode === "tag-index";
+      canvas.style.display = isIndex ? "none" : "";
+      list.style.display = isIndex ? "" : "none";
+      if (isIndex) drawIndex(); else drawGraph();
+      if (history.replaceState) history.replaceState(null, "", "#" + mode);
+    }
+
+    search.addEventListener("change", runSearch);
+    search.addEventListener("input", function () {
+      if (mode === "tag-index") runSearch();
+    });
+    search.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") runSearch();
+      if (ev.key === "Escape") { search.value = ""; runSearch(); }
+    });
+    var wanted = location.hash.slice(1);
+    show(MODES.some(function (m) { return m[0] === wanted; }) ? wanted : "pages");
+  }
+
+  // Wiki.js renders page content client-side: retry until the block appears.
+  var tries = 0;
+  var timer = setInterval(function () {
+    var found = findBlock();
+    if (!found && ++tries <= 40) return;
+    clearInterval(timer);
+    if (!found) return;
+    loadVis(function (err) {
+      if (err) {
+        found.pre.before(el("p", { style: "color:#c00" }, "Mind map: " + err.message));
+        return;
+      }
+      build(found.pre, found.data);
+    });
+  }, 250);
+})();
+</script>

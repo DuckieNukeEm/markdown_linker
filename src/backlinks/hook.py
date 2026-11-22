@@ -15,6 +15,7 @@ from backlinks.book import DuplicateIdError
 from backlinks.main import RunOptions, run, setup_logging
 from backlinks.settings import (
     HELP_TEXT,
+    MINDMAP_KEY,
     PAGE_TYPES_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
@@ -112,6 +113,7 @@ def _hook() -> int:
         backlink_file_types=tuple(types),
         tag_case=settings[TAG_CASE_KEY],
         page_types=tuple(settings[PAGE_TYPES_KEY]),
+        mindmap_page_loc=settings[MINDMAP_KEY],
     )
     would = run(str(root), db_path, dataclasses.replace(options, dry_run=True))
     targets = {Path(format_abs_path(p, root)) for p in would}

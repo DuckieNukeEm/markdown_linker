@@ -15,10 +15,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from backlinks.book import Book, DuplicateIdError
+from backlinks.mind_map import wikijs_snippet, write_mind_map
 from backlinks.settings import (
     CHANGE_ONLY_KEY,
     DB_KEY,
     HELP_TEXT,
+    MINDMAP_KEY,
     PAGE_TYPES_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
@@ -60,6 +62,7 @@ class RunOptions:
     change_only: bool = False
     tag_case: str = "keep"
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
+    mindmap_page_loc: Optional[str] = None  # wiki path; None: no mind map
 
     def as_config(self) -> dict[str, Any]:
         """{FIELD_NAME: value} with sequences as lists (JSON-friendly)."""
@@ -109,6 +112,19 @@ def select_files(
     return changed
 
 
+def _record_last_run(
+    page_db: PageDB,
+    root: str,
+    db_path: str,
+    options: RunOptions,
+    types: Sequence[str],
+) -> None:
+    last_run = {"ROOT_DIR": root, DB_KEY: str(db_path)}
+    last_run.update(options.as_config())
+    last_run["BACKLINK_FILE_TYPES"] = list(types)
+    page_db.save_config({"LAST_RUN": last_run})
+
+
 def run(
     root_dir: str, db_path: str, options: RunOptions = RunOptions()
 ) -> list[str]:
@@ -117,12 +133,12 @@ def run(
     any change if two pages share an id."""
     root = str(Path(root_dir).resolve())
     types = tuple(t.lower() for t in options.backlink_file_types)
+    map_page = options.mindmap_page_loc and format_rel_path(
+        options.mindmap_page_loc, root
+    )
     with SQLite(db_path) as database:
         page_db = PageDB(database)
-        last_run = {"ROOT_DIR": root, DB_KEY: str(db_path)}
-        last_run.update(options.as_config())
-        last_run["BACKLINK_FILE_TYPES"] = list(types)
-        page_db.save_config({"LAST_RUN": last_run})
+        _record_last_run(page_db, root, db_path, options, types)
         files = select_files(
             page_db,
             root,
@@ -136,6 +152,7 @@ def run(
             root,
             tag_case=options.tag_case,
             page_types=options.page_types,
+            excluded=(map_page,) if map_page else (),
         )
         book.populate()
         book.check_ids()
@@ -149,6 +166,10 @@ def run(
         weave(book, page_db, types)
         book.validate(page_db)  # refresh counts after weave
         changed = book.save_updates(dry_run=options.dry_run)
+        if map_page and write_mind_map(
+            page_db, root, map_page, options.dry_run
+        ):
+            changed.append(map_page)
         if not options.dry_run:
             page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
@@ -198,6 +219,19 @@ def _parser() -> argparse.ArgumentParser:
         help="recase tags in the DB and in pages that are read (default keep)",
     )
     parser.add_argument(
+        "--mindmap-page-loc",
+        "--MINDMAP_PAGE_LOC",
+        dest="mindmap_page_loc",
+        metavar="PATH",
+        help="write the mind map page here (.md, relative to ROOT_DIR); "
+        "default MINDMAP_PAGE_LOC, none if unset",
+    )
+    parser.add_argument(
+        "--wikijs-snippet",
+        action="store_true",
+        help="print the mind map viewer for Wiki.js Head HTML, then exit",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="report what would change; write no files or database rows",
@@ -232,6 +266,9 @@ def setup_logging(quiet: bool) -> None:
 def cli(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
     setup_logging(args.quiet)
+    if args.wikijs_snippet:
+        print(wikijs_snippet(), end="")  # stdout is the product: no logging
+        return 0
     try:
         dotfile, db_path = locate(args.db, Path.cwd())
         if args.config or args.del_config:
@@ -244,6 +281,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
                 TYPES_KEY: args.types,
                 CHANGE_ONLY_KEY: args.change_only,
                 TAG_CASE_KEY: args.tag_case,
+                MINDMAP_KEY: args.mindmap_page_loc,
             },
             dotfile,
             db_path,
@@ -257,6 +295,7 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             change_only=settings[CHANGE_ONLY_KEY],
             tag_case=settings[TAG_CASE_KEY],
             page_types=tuple(settings[PAGE_TYPES_KEY]),
+            mindmap_page_loc=settings[MINDMAP_KEY],
         )
         changed = run(settings[ROOT_KEY], db_path, options)
     except SettingsError as exc:

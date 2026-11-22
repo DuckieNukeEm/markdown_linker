@@ -134,3 +134,13 @@ def test_tag_case_from_dotfile(repo: Repo) -> None:
     assert "tags: T\n" in repo.read("a.md")
     assert repo.staged() == {"a.md", "b.md"}
     assert repo.unstaged() == set()
+
+
+def test_mind_map_page_is_written_and_staged(repo: Repo) -> None:
+    repo.write(
+        ".backlinks",
+        "SQLITE_DB_PATH: .git/backlinks.db\nMINDMAP_PAGE_LOC: mind-map.md\n",
+    )
+    assert main([]) == 0
+    assert "backlinks_mind_map" in repo.read("mind-map.md")
+    assert repo.staged() == {"a.md", "b.md", "mind-map.md"}

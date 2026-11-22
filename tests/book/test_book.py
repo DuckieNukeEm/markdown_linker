@@ -173,3 +173,11 @@ def test_validate_uses_given_page_types(wiki: Path, page_db: PageDB) -> None:
     book.populate()
     book.validate(page_db)
     assert page_db.pull_md(["q"])[0]["type"] == "essay"
+
+
+def test_excluded_page_is_never_opened(wiki: Path) -> None:
+    write(wiki, "/map.md", "---\ntitle: Mind Map\n---\n")
+    book = Book(["/a.md", "/map.md"], str(wiki), excluded=("/map.md",))
+    book.populate()
+    assert list(book.binding) == ["/a.md"]
+    assert book.get_page("/map.md") is None

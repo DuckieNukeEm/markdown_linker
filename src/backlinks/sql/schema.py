@@ -65,20 +65,51 @@ MIGRATIONS = (("md_tracker", "type", "varchar(32)"),)
 # always match this code.
 VIEW_STATEMENTS = (
     "drop view if exists mind_map",
-    # Mind map edges: page -> linked page, and page -> tag (tags are nodes).
+    # Mind map edges: page -> linked page ('linked') and page -> tag ('tag';
+    # tags are nodes). Links to untracked pages drop out: source_id <> NULL
+    # is not true, so the left join on t keeps no NULL targets.
     """
     create view mind_map as
-    select li.source_id, s.title as source_title, s.type as source_type,
-           li.target_id as target, t.title as target_title,
-           t.type as target_type, 'page' as target_kind
-    from linkage li
-    left join md_tracker s on s.unique_id = li.source_id
-    join md_tracker t on t.unique_id = li.target_id
-    where li.is_backlink = 0 and li.source_id <> li.target_id
+    select li.source_id,
+            s.title as source_title,
+             s.type as source_type,
+             s.file_path as source_path,
+             s.tags as source_tags,
+           li.target_id as target,
+             t.title as target_title,
+           t.type as target_type,
+           t.file_path as target_path,
+           t.tags as target_tags,
+           'linked' as link_type
+    from
+        linkage li
+        left join
+            md_tracker s
+            on s.unique_id = li.source_id
+        left join
+            md_tracker t
+            on t.unique_id = li.target_id
+    where
+        li.is_backlink = 0
+        and li.source_id <> li.target_id
     union all
-    select pt.page_id, s.title, s.type, pt.tag, null, null, 'tag'
-    from page_tag pt
-    left join md_tracker s on s.unique_id = pt.page_id
+    select
+        pt.page_id as source_id,
+        s.title as source_title,
+        s.type as source_type,
+        s.file_path as source_path,
+        s.tags as source_tags,
+        pt.tag as target,
+        null as target_title,
+        null as target_type,
+        null as target_path,
+        null as target_tags,
+        'tag' as link_type
+    from
+        page_tag pt
+        left join
+            md_tracker s
+            on s.unique_id = pt.page_id
     """,
 )
 

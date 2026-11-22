@@ -173,7 +173,7 @@ class PageDB:
         return [row["tag"] for row in rows]
 
     def pull_mind_map(self) -> list[Row]:
-        """Edges: source_id -> target (a page id or a tag), target_kind."""
+        """Edges: source_id -> target (a page id or a tag), link_type."""
         return self.db.sql("select * from mind_map")
 
     def add_counts(self, unique_ids: Sequence[str]) -> None:

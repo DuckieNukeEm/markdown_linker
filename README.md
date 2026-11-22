@@ -42,6 +42,8 @@ Or let the helper script create a `.venv` for you:
 | `--deleted PATH ...` | Pages that were deleted or moved away (their old paths). |
 | `--types EXT ...` | File types allowed to receive a backlinks section. Default `.md`. |
 | `--tag-case MODE` | Recase tags: `keep` (default), `lower`, `upper` or `proper`. See TAG CASE below. |
+| `--mindmap-page-loc PATH` | Write the mind map page here (`.md`, relative to the wiki root). Also `--MINDMAP_PAGE_LOC`. Default: the `MINDMAP_PAGE_LOC` setting; no page if unset. See [Mind map in Wiki.js](#mind-map-in-wikijs). |
+| `--wikijs-snippet` | Print the mind map viewer to paste into Wiki.js Head HTML, then exit. Needs no database. |
 | `--dry-run` | Report which pages would change; write no files and no database rows. |
 | `--config KEY=VALUE ...` | Store settings in the `config` table, then exit. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
 | `--del-config KEY ...` | Delete settings from the `config` table, then exit. |
@@ -74,6 +76,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   CHANGE_ONLY: false                     optional
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
+  MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -88,10 +91,17 @@ PAGE TYPE
   connection, howto.
 
 MIND MAP
-  View mind_map: one row per edge, source -> target, with columns
-  source_id, source_title, source_type, target, target_title, target_type,
-  target_kind. target_kind is 'page' (target is a page id) or 'tag'
-  (the tag is the node; target_title and target_type are NULL).
+  View mind_map: one row per edge, source -> target. Columns: source_id,
+  source_title, source_type, source_path, source_tags, target, target_title,
+  target_type, target_path, target_tags, link_type. link_type is 'linked'
+  (target is a tracked page id) or 'tag' (the tag is the node; the other
+  target_* columns are NULL).
+  With MINDMAP_PAGE_LOC set (a .md path relative to ROOT_DIR), every run
+  rewrites that page, only if it changed, as a Wiki.js page holding the
+  graph in one ```json block. The page is generated, so backlinks never
+  reads it as a wiki page. Unset or deleted: the page stops being updated,
+  but the file is not removed. To draw it, paste the output of
+  backlinks --wikijs-snippet into Wiki.js Head HTML (see the README).
 
 STORING SETTINGS IN THE DB
   backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
@@ -137,6 +147,44 @@ A backlinks section looks like this and is kept sorted by title:
 | `backlink: false` | The page gets no backlinks section; any existing one is removed. |
 | `lock: true` | The page is read-only: the tool never writes to it. Its own links still create backlinks in other pages. A locked page missing `id`, `backlink` or `lock` is skipped with a warning. |
 
+## Mind map in Wiki.js
+
+1. Choose where the page goes, relative to the wiki root:
+   `backlinks --config MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
+   `MINDMAP_PAGE_LOC: maps/mind-map.md` in `.backlinks`. From then on every run (and
+   the hook, which stages it) rewrites that page whenever the graph changes. To stop,
+   use `backlinks --del-config MINDMAP_PAGE_LOC`. The file is left in place; delete
+   it yourself.
+2. The page has Wiki.js front matter (`title: Mind Map`) and one ```` ```json ````
+   block: `{"backlinks_mind_map": 1, "nodes": [...], "edges": [...]}`.
+   - Page nodes: `id`, `title`, `type`, `path` (the Wiki.js URL).
+   - Tag nodes: id `tag:<tag>`, so a tag never clashes with a page id.
+   - Edges: `from`, `to`, `kind` (`linked` or `tag`).
+   - Links to untracked pages are left out.
+3. Run `backlinks --wikijs-snippet` and paste its output into Wiki.js under
+   **Administration → Theme → Code Injection → Head HTML Injection**, then **Apply**.
+   You do this once; the viewer then redraws the page from the current JSON on every
+   visit. Page bodies can't do this themselves, because Wiki.js strips `<script>` from
+   page content. Head HTML isn't sanitized, which is also why only admins can edit it.
+   The viewer only acts on a page that has the marker block, and only then loads
+   vis-network (`9.1.9`, from jsDelivr).
+4. Open the page. A toolbar switches between three views. Link to one directly with
+   `#pages`, `#tag-hubs` or `#tag-index`.
+   - **Pages**: every page and tag. Links between pages are arrows, and tags are
+     dashed boxes.
+   - **Tag hubs**: only tags and the pages that carry them. Each tag is sized by its
+     page count and labelled `tag (n)`.
+   - **Tag index**: an alphabetical list of tags. Each one expands to links to its
+     pages.
+
+   How to use it:
+   - Pages are coloured by `type`, with a legend.
+   - Hover a node for its title, type and path.
+   - Click a node to focus it and its neighbours, and click empty space or press Esc
+     to reset.
+   - Double-click a page to open it.
+   - The search box focuses the matching node, or filters the list in Tag index.
+
 ## Code map
 
 All code is in `src/backlinks/`. Read `main.run` first, since it calls everything else
@@ -151,6 +199,7 @@ in order.
 | `markdown/` | `Page`: one markdown file, with its links and its backlinks section. |
 | `yaml/` | Front matter parsing and rendering, tag case, page `type`. |
 | `sql/` | `SQLite` (a thin, identifier-checked wrapper), `PageDB` (every query), `schema.py` (tables and views). |
+| `mind_map/` | Renders the `mind_map` view into the generated Wiki.js page (`MINDMAP_PAGE_LOC`). |
 | `weave/` | Syncs links, `linkage` rows and backlinks sections (`weave.py`), and cleans up deleted pages (`cleanup.py`). |
 | `utils/` | Path helpers: wiki-root paths, listing files, link status. |
 | `bck/` | Old code kept for reference. Not packaged, not used. |
@@ -174,7 +223,8 @@ in order.
   comment in `sql/schema.py` has a worked example.
 - **`page_tag`**: one row per page and tag.
 - **`config`**: settings (`--config`), `LAST_RUN` and `LAST_UPDATE`.
-- **`mind_map`** (view): page → page and page → tag edges, with titles and types.
+- **`mind_map`** (view): page → page (`link_type = 'linked'`) and page → tag
+  (`'tag'`) edges, with titles, types, paths and tags of both ends.
 
 ### Pipeline (`main.run`)
 
@@ -190,7 +240,9 @@ in order.
 7. `weave`: in three passes, record the backlinks already in files, plan the
    differences, then apply them.
 8. `book.validate` again: refresh the link counts after the weave.
-9. `book.save_updates`: write the changed pages, unless it's a dry run.
+9. `book.save_updates`: write the changed pages, unless it's a dry run. Then
+   `write_mind_map` (only with `MINDMAP_PAGE_LOC`): rewrite the mind map page if the
+   graph changed. `Book` never opens that page, so it never gets an id or backlinks.
 10. `stamp_last_update` and `commit`: these run last, so the files just written are not
     newer than `LAST_UPDATE`.
 
