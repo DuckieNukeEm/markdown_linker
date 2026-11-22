@@ -159,3 +159,15 @@ def test_wikijs_snippet_never_parses_page_text_as_html(unsafe: str) -> None:
 @pytest.mark.parametrize("needle", ["Show tags", '"pages-notags"'])
 def test_wikijs_snippet_has_tag_toggle(needle: str) -> None:
     assert needle in wikijs_snippet()
+
+
+@pytest.mark.parametrize(
+    "needle", ["aria-pressed", '"All types"', "hiddenTypes", "data-type"]
+)
+def test_wikijs_snippet_has_type_toggles(needle: str) -> None:
+    assert needle in wikijs_snippet()
+
+
+@pytest.mark.parametrize("needle", ["filterQuery", 'el("mark"', "Filter: "])
+def test_wikijs_snippet_highlights_then_filters(needle: str) -> None:
+    assert needle in wikijs_snippet()

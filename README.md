@@ -172,18 +172,25 @@ A backlinks section looks like this and is kept sorted by title:
    `#pages`, `#tag-hubs` or `#tag-index`.
    - **Pages**: every page and tag. Links between pages are arrows, and tags are
      dashed boxes.
+     The **Show tags** checkbox hides the tags and lays out only the links between
+     pages. Link to that state with `#pages-notags`.
    - **Tag hubs**: only tags and the pages that carry them. Each tag is sized by its
      page count and labelled `tag (n)`.
    - **Tag index**: an alphabetical list of tags. Each one expands to links to its
      pages.
 
    How to use it:
-   - Pages are coloured by `type`, with a legend.
-   - Hover a node for its title, type and path.
-   - Click a node to focus it and its neighbours, and click empty space or press Esc
-     to reset.
-   - Double-click a page to open it.
-   - The search box focuses the matching node, or filters the list in Tag index.
+   - **Types:** pages are coloured by `type`. Click a type in the legend to hide or show
+     it in every view. A hidden type is struck through, and **All types** turns every
+     type back on. This needs `type:` set in front matter; until then, most pages are
+     in one "untyped" chip.
+   - **Search:** typing highlights every node whose name contains the text, and dims
+     the rest. In Tag index, the matching text is marked. Press **Enter** to show
+     *only* the matches. Clear the filter with the `Filter: "…" ✕` chip, with **Esc**,
+     or by pressing Enter on an empty box.
+   - **Hover** a node for its title, type and path.
+   - **Click** a node to focus it and its neighbours. Click empty space to reset.
+   - **Double-click** a page to open it.
 
 ## Code map
 
