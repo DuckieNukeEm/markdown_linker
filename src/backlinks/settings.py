@@ -27,6 +27,8 @@ CHANGE_ONLY_KEY = "CHANGE_ONLY"
 TAG_CASE_KEY = "TAG_CASE"
 PAGE_TYPES_KEY = "PAGE_TYPES"
 MINDMAP_KEY = "MINDMAP_PAGE_LOC"
+DEFAULT_TYPE_KEY = "DEFAULT_TYPE"
+IGNORE_TYPE_CHECK_KEY = "IGNORE_TYPE_CHECK"
 RESERVED = frozenset({DB_KEY, OLD_DB_KEY, "LAST_UPDATE", "LAST_RUN"})
 _RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
 DEFAULTS: dict[str, Any] = {
@@ -35,6 +37,8 @@ DEFAULTS: dict[str, Any] = {
     TAG_CASE_KEY: "keep",
     PAGE_TYPES_KEY: list(DEFAULT_PAGE_TYPES),
     MINDMAP_KEY: None,
+    DEFAULT_TYPE_KEY: None,
+    IGNORE_TYPE_CHECK_KEY: False,
 }
 _PATH_KEYS = (DB_KEY, ROOT_KEY)
 
@@ -57,6 +61,8 @@ WHERE SETTINGS COME FROM  (first match wins)
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
+  DEFAULT_TYPE: note                     optional: type for untyped pages
+  IGNORE_TYPE_CHECK: false               optional: true skips the type check
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -64,11 +70,19 @@ TAG CASE
   on --validate-database. Locked pages keep their tags; the DB is recased.
 
 PAGE TYPE
-  An optional "type:" in front matter (note, quote, ...) is stored in
-  md_tracker.type, trimmed and lowercased. Values not in PAGE_TYPES are
-  stored as NULL with a warning. Pages are never rewritten for it.
-  Default PAGE_TYPES: note, quote, book, landing, recipe, idea, plan,
-  connection, howto.
+  "type:" in front matter (note, quote, ...) is stored in md_tracker.type,
+  trimmed and lowercased. Values not in PAGE_TYPES are stored as NULL with
+  a warning. Default PAGE_TYPES: note, quote, book, landing, recipe, idea,
+  plan, connection, howto.
+  A page this run reads with no type is given one, before anything is
+  written (locked pages are skipped):
+    --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
+    --default-type TYPE / DEFAULT_TYPE        every untyped page gets TYPE
+    in a terminal                             you are asked, page by page
+                                              (Enter skips, q quits)
+    no terminal (hook, cron, piped)           the run stops, prints which
+                                              pages and why, and exits 3
+  --dry-run never asks; it lists the untyped pages.
 
 MIND MAP
   View mind_map: one row per edge, source -> target. Columns: source_id,
@@ -98,6 +112,7 @@ GIT PRE-COMMIT HOOK
 
 EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
+  3 pages have no type and no terminal to ask (or you quit the prompt)
 """
 
 
@@ -191,7 +206,22 @@ def resolve(
             f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
         )
     merged[MINDMAP_KEY] = _mind_map_page(merged[MINDMAP_KEY])
+    _check_type_settings(merged)
     return merged
+
+
+def _check_type_settings(merged: dict[str, Any]) -> None:
+    """IGNORE_TYPE_CHECK is a bool; DEFAULT_TYPE is one of PAGE_TYPES."""
+    if not isinstance(merged[IGNORE_TYPE_CHECK_KEY], bool):
+        raise SettingsError(f"{IGNORE_TYPE_CHECK_KEY} must be true or false")
+    value = merged[DEFAULT_TYPE_KEY]
+    default = str(value).strip().lower() if value not in (None, "") else None
+    if default is not None and default not in merged[PAGE_TYPES_KEY]:
+        raise SettingsError(
+            f"{DEFAULT_TYPE_KEY} must be one of "
+            f"{', '.join(merged[PAGE_TYPES_KEY])}, got {value!r}"
+        )
+    merged[DEFAULT_TYPE_KEY] = default
 
 
 def _mind_map_page(value: Any) -> Optional[str]:

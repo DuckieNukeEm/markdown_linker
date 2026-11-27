@@ -13,8 +13,11 @@ from typing import Optional
 
 from backlinks.book import DuplicateIdError
 from backlinks.main import RunOptions, run, setup_logging
+from backlinks.page_type import MissingTypeError
 from backlinks.settings import (
+    DEFAULT_TYPE_KEY,
     HELP_TEXT,
+    IGNORE_TYPE_CHECK_KEY,
     MINDMAP_KEY,
     PAGE_TYPES_KEY,
     ROOT_KEY,
@@ -95,6 +98,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except DuplicateIdError as exc:
         log.error("%s", exc)
         return 2
+    except MissingTypeError as exc:
+        log.error("%s", exc)  # git shows it: the commit is blocked
+        return 3
 
 
 def _hook() -> int:
@@ -114,6 +120,8 @@ def _hook() -> int:
         tag_case=settings[TAG_CASE_KEY],
         page_types=tuple(settings[PAGE_TYPES_KEY]),
         mindmap_page_loc=settings[MINDMAP_KEY],
+        default_type=settings[DEFAULT_TYPE_KEY],
+        ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
     )
     would = run(str(root), db_path, dataclasses.replace(options, dry_run=True))
     targets = {Path(format_abs_path(p, root)) for p in would}

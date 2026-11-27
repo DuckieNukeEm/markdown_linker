@@ -21,10 +21,12 @@ dependencies = ["PyYAML>=6"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-cov", "black==25.11.0", "isort", "flake8"]
+docs = ["sphinx>=8,<10"]
 
 [project.scripts]
 backlinks = "backlinks.main:cli"
 backlinks-hook = "backlinks.hook:main"
+mdpage = "mdpage.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/DuckieNukeEm/markdown_linker"
@@ -32,11 +34,12 @@ Issues = "https://github.com/DuckieNukeEm/markdown_linker/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["backlinks*"]
+include = ["backlinks*", "mdpage*"]
 exclude = ["backlinks.bck*"]
 
 [tool.setuptools.package-data]
 backlinks = ["mind_map/*.html"]
+mdpage = ["templates/*.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

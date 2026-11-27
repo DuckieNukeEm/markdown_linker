@@ -144,3 +144,27 @@ def test_mind_map_page_is_written_and_staged(repo: Repo) -> None:
     assert main([]) == 0
     assert "backlinks_mind_map" in repo.read("mind-map.md")
     assert repo.staged() == {"a.md", "b.md", "mind-map.md"}
+
+
+@pytest.mark.type_check_on
+def test_untyped_page_blocks_commit_with_reason(
+    repo: Repo, caplog: pytest.LogCaptureFixture
+) -> None:
+    assert main([]) == 3
+    assert "run stopped, nothing was changed: 2 page(s) have no type" in (
+        caplog.text
+    )
+    assert "/a.md" in caplog.text and "/b.md" in caplog.text
+    assert "# Backlinks" not in repo.read("b.md")
+    assert repo.unstaged() == set()
+
+
+@pytest.mark.type_check_on
+def test_default_type_setting_lets_commit_through(repo: Repo) -> None:
+    repo.write(
+        ".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\nDEFAULT_TYPE: note\n"
+    )
+    assert main([]) == 0
+    assert "type: note\n" in repo.read("a.md")
+    assert "type: note\n" in repo.read("b.md")
+    assert repo.staged() == {"a.md", "b.md"}

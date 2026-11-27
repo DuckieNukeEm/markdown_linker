@@ -292,3 +292,30 @@ def test_link_add_same_link_and_title_changes_nothing(wiki: Path) -> None:
     assert page.need_update is False
     page.link_add("/a.md", "Alpha 2", backlink=True)
     assert page.need_update is True
+
+
+def test_set_type_adds_type_and_keeps_other_lines(tmp_path: Path) -> None:
+    path = tmp_path / "p.md"
+    path.write_text(FRONT + BODY, encoding="utf-8")
+    page = Page.load(path, tmp_path)
+    page.set_type("note")
+    assert page.page_type == "note" and page.need_update
+    page.save_to_disk()
+    text = path.read_text(encoding="utf-8")
+    assert (
+        text
+        == FRONT.replace("lock: false\n", "lock: false\ntype: note\n") + BODY
+    )
+
+
+@pytest.mark.parametrize(
+    "title, path, expected",
+    [
+        ("Alpha", "/a.md", "[Alpha](/a.md)"),
+        ("Spaced", "/my notes/a b.md", "[Spaced](</my notes/a b.md>)"),
+    ],
+)
+def test_format_link(title: str, path: str, expected: str) -> None:
+    from backlinks.markdown import format_link
+
+    assert format_link(title, path) == expected

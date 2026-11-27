@@ -11,6 +11,7 @@ from backlinks.utils import format_abs_path, format_rel_path
 from backlinks.utils.paths import PathLike
 from backlinks.yaml import (
     FrontMatterError,
+    dict_to_yaml,
     is_false,
     is_true,
     normalize_type,
@@ -30,7 +31,6 @@ BACKLINKS_REGEX = re.compile(r"^# Backlinks[ \t]*(?:\r?\n|\Z)", re.M)
 # The backlinks section runs until the next top-level heading or end of file.
 NEXT_SECTION_REGEX = re.compile(r"^# ", re.M)
 BACKLINKS_HEADER = "# Backlinks\n\n"
-BACKLINK_ITEM = "- [{title}]({path})"
 
 
 def _empty_content() -> dict[str, str]:
@@ -52,6 +52,11 @@ def link_finder(text: str) -> dict[str, str]:
 def _link_target(path: str) -> str:
     """Wrap ``path`` in <> when it would not survive as a bare link target."""
     return f"<{path}>" if any(ch.isspace() for ch in path) else path
+
+
+def format_link(title: str, path: str) -> str:
+    """``[title](path)``, with ``path`` wrapped in <> if it has spaces."""
+    return f"[{title}]({_link_target(path)})"
 
 
 @dataclass
@@ -108,6 +113,18 @@ class Page:
     def page_type(self) -> Optional[str]:
         """The front matter ``type``, trimmed and lowercased (None if unset)."""
         return normalize_type(self.front_matter.get("type"))
+
+    def set_type(self, value: str) -> None:
+        """Set ``type:`` in the front matter and mark the page for saving.
+
+        Other front matter lines are kept byte for byte (``dict_to_yaml``
+        reuses each unchanged line); ``type`` goes last if it is new.
+        """
+        self.front_matter = {**self.front_matter, "type": value}
+        self.content["yaml"] = dict_to_yaml(
+            self.front_matter, self.content["yaml"]
+        )
+        self.need_update = True
 
     @property
     def links_path(self) -> list[str]:
@@ -190,7 +207,7 @@ class Page:
     def create_backlink_section(self) -> str:
         """Render BACKLINKS (sorted by title) into content['backlinks']."""
         items = sorted(
-            BACKLINK_ITEM.format(title=title, path=_link_target(path))
+            f"- {format_link(title, path)}"
             for path, title in self.backlinks.items()
         )
         section = BACKLINKS_HEADER + "\n".join(items) + "\n" if items else ""

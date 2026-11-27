@@ -1,0 +1,138 @@
+How the code works
+==================
+
+Everything is in ``src/backlinks/``. Start with ``main.run``: it calls the
+rest in order, and reading it top to bottom is the fastest way in.
+
+Code map
+--------
+
+=================  ==========================================================
+Module             What it does
+=================  ==========================================================
+``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI.
+``settings.py``    Where settings come from, ``--config``, the help text.
+``hook.py``        ``backlinks-hook``, the git pre-commit hook.
+``book/``          ``Book``: the pages open in this run.
+``markdown/``      ``Page``: one file, its links and its backlinks section.
+``yaml/``          Front matter: parse, render, tag case, ``type``.
+``page_type.py``   The missing-type check: prompt, default, or fail.
+``weave/``         Makes links, ``linkage`` rows and backlinks sections
+                   agree. ``cleanup.py`` handles deleted pages.
+``sql/``           ``SQLite`` (thin wrapper), ``PageDB`` (every query),
+                   ``schema.py`` (tables and views).
+``dry_run.py``     Snapshots and diffs for ``--dry-run``.
+``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
+``utils/``         Path helpers.
+``bck/``           Old code kept for reference. Not packaged, not used.
+=================  ==========================================================
+
+Words you'll see in the code
+----------------------------
+
+*wiki path*
+   A path from the wiki root starting with ``/`` (``/notes/beta.md``). Paths
+   are stored this way; absolute paths are only built when a file is opened.
+*book*, *binding*
+   The pages open in one run, and its ``{wiki path: Page}`` dict.
+*weave*
+   Making ``linkage`` and every backlinks section match the links on disk.
+*strand*
+   Every ``linkage`` row owned by, or pointing at, a deleted page.
+
+The pipeline
+------------
+
+``run()`` does this, in this order, inside one database transaction:
+
+1. Record this run's inputs in ``config`` under ``LAST_RUN``.
+2. Pick the pages (``select_files``), open them (``book.populate``), and stop
+   if two share an id (``book.check_ids``).
+3. Check page types (``_check_types``). It can stop the run, which is why it
+   comes before anything is written.
+4. With ``--validate-database``, forget pages that are gone from disk.
+5. With ``--deleted``, remove the deleted pages' links (``remove_strand``),
+   *then* their ``md_tracker`` rows (``remove_md``). The order matters: the
+   links are found through those rows.
+6. ``book.validate``: bring ``md_tracker`` and ``page_tag`` in line with the
+   open pages.
+7. ``weave``: record the backlinks already in files, work out what's
+   missing or stale, then apply it.
+8. ``book.validate`` again, to refresh link counts.
+9. Write the changed pages, then the mind map page if it's turned on.
+10. Stamp ``LAST_UPDATE`` and commit. This is last, so no page written in
+    this run is newer than the stamp, which ``--change-only`` depends on.
+
+A dry run is the same run without step 10. Nothing is committed, so closing
+the connection throws every change away. ``dry_run.py`` snapshots the
+tables before and after, on the same connection, and diffs them. That's why
+the report can say exactly which rows would change.
+
+The database
+------------
+
+``md_tracker``
+   One row per page: id, path, title, tags, type, link and backlink counts.
+``linkage``
+   One row per link written in a file. That covers ordinary links and the
+   lines in backlinks sections.
+``page_tag``
+   One row per page and tag.
+``config``
+   Settings, ``LAST_RUN`` and ``LAST_UPDATE``. Values are JSON.
+``mind_map`` (view)
+   Page→page and page→tag edges. Rebuilt every time the database is opened.
+
+The one rule worth memorising: **in** ``linkage``, ``source_id`` **is always
+the page whose file contains the text.** If ``/a.md`` (id A) links to
+``/b.md`` (id B), there are two rows:
+
+==============  =========  =========================  ===========  ===========
+row             source_id  source_to_target_link      target_id    is_backlink
+==============  =========  =========================  ===========  ===========
+A's link        A          ``/b.md``                  B            0
+B's backlink    B          ``/a.md``                  A            1
+==============  =========  =========================  ===========  ===========
+
+The second row's source is B, because the line ``- [Alpha](/a.md)`` is in
+B's file.
+
+Debugging
+---------
+
+Run it with ``--dry-run`` first; most questions are answered there. Then look
+in the database:
+
+.. code-block:: bash
+
+   sqlite3 .git/backlinks.db \
+     "select * from linkage where source_id = '<page id>'"
+
+``config.LAST_RUN`` shows exactly what the last run was asked to do.
+
+Tests and lint
+--------------
+
+.. code-block:: bash
+
+   ./install.sh --dev
+   .venv/bin/pytest --cov=src/backlinks --cov-report=term-missing
+   .venv/bin/black --check src tests && .venv/bin/isort --check-only src tests
+   .venv/bin/flake8 src tests
+
+``tests/conftest.py`` turns the type check off for most tests, because their
+pages have no ``type:``. Tests of the check itself use
+``@pytest.mark.type_check_on``. ``tests/Wiki`` is a real wiki for trying
+things by hand; it is its own git repository, so work on a copy.
+
+Building these docs
+-------------------
+
+.. code-block:: bash
+
+   .venv/bin/python -m pip install -e ".[docs]"
+   .venv/bin/python -m sphinx -W -b html docs docs/_build/html
+
+The command reference in :doc:`configuration` is generated from the code on
+every build. The pages are written by hand, so update them when behaviour
+changes.

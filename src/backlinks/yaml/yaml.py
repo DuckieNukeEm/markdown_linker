@@ -141,11 +141,10 @@ def yaml_splitter(text: str) -> tuple[str, str]:
     return match.group(1) or "", text[match.end() :]
 
 
-def yaml_to_dict(yaml_portion: str) -> tuple[dict[str, Any], bool]:
-    """Parse front matter, adding any missing required keys.
+def parse_front_matter(yaml_portion: str) -> dict[str, Any]:
+    """Front matter as written: dates stay strings, no keys are added.
 
-    Returns (data, changed) where ``changed`` is True if a required key
-    (id, lock, backlink) had to be added. Raises FrontMatterError on bad YAML.
+    Raises FrontMatterError on bad YAML or a non-mapping.
     """
     try:
         parsed = yaml.load(yaml_portion, Loader=_Loader) or {}
@@ -153,6 +152,16 @@ def yaml_to_dict(yaml_portion: str) -> tuple[dict[str, Any], bool]:
         raise FrontMatterError(str(exc)) from exc
     if not isinstance(parsed, dict):
         raise FrontMatterError("front matter is not a key/value mapping")
+    return parsed
+
+
+def yaml_to_dict(yaml_portion: str) -> tuple[dict[str, Any], bool]:
+    """Parse front matter, adding any missing required keys.
+
+    Returns (data, changed) where ``changed`` is True if a required key
+    (id, lock, backlink) had to be added. Raises FrontMatterError on bad YAML.
+    """
+    parsed = parse_front_matter(yaml_portion)
     missing = {
         key: value
         for key, value in _required_defaults().items()

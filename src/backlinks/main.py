@@ -9,17 +9,30 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import sys
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
 from backlinks.book import Book, DuplicateIdError
+from backlinks.dry_run import DryRunReport, fill_report
+from backlinks.dry_run import render as render_report
+from backlinks.dry_run import snapshot
 from backlinks.mind_map import wikijs_snippet, write_mind_map
+from backlinks.page_type import (
+    Ask,
+    MissingTypeError,
+    assign_types,
+    prompt_type,
+    untyped,
+)
 from backlinks.settings import (
     CHANGE_ONLY_KEY,
     DB_KEY,
+    DEFAULT_TYPE_KEY,
     HELP_TEXT,
+    IGNORE_TYPE_CHECK_KEY,
     MINDMAP_KEY,
     PAGE_TYPES_KEY,
     ROOT_KEY,
@@ -63,6 +76,8 @@ class RunOptions:
     tag_case: str = "keep"
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
     mindmap_page_loc: Optional[str] = None  # wiki path; None: no mind map
+    default_type: Optional[str] = None  # for pages with no type
+    ignore_type_check: bool = False  # True: leave untyped pages alone
 
     def as_config(self) -> dict[str, Any]:
         """{FIELD_NAME: value} with sequences as lists (JSON-friendly)."""
@@ -125,37 +140,83 @@ def _record_last_run(
     page_db.save_config({"LAST_RUN": last_run})
 
 
+def _open_book(
+    page_db: PageDB,
+    root: str,
+    types: Sequence[str],
+    options: RunOptions,
+    map_page: Optional[str],
+) -> Book:
+    """Select and open this run's pages; stop on duplicate ids."""
+    files = select_files(
+        page_db,
+        root,
+        types,
+        options.markdown_list,
+        options.validate_database,
+        options.change_only,
+    )
+    book = Book(
+        files,
+        root,
+        tag_case=options.tag_case,
+        page_types=options.page_types,
+        excluded=(map_page,) if map_page else (),
+    )
+    book.populate()
+    book.check_ids()
+    return book
+
+
+def _check_types(
+    book: Book,
+    options: RunOptions,
+    ask: Optional[Ask],
+    report: Optional[DryRunReport],
+) -> None:
+    """Type the untyped pages. A dry run never asks or fails: it lists
+    them in ``report`` (a default type is still applied, to show it)."""
+    if options.dry_run and not options.default_type:
+        if report is not None and not options.ignore_type_check:
+            report.untyped.extend(p.rel_path for p in untyped(book.pages()))
+        return
+    assign_types(
+        book.pages(),
+        options.page_types,
+        default=options.default_type,
+        ignore=options.ignore_type_check,
+        ask=ask,
+    )
+
+
 def run(
-    root_dir: str, db_path: str, options: RunOptions = RunOptions()
+    root_dir: str,
+    db_path: str,
+    options: RunOptions = RunOptions(),
+    *,
+    report: Optional[DryRunReport] = None,
+    ask: Optional[Ask] = None,
 ) -> list[str]:
     """Run one pass and return the wiki paths of pages that were (or, with
     ``options.dry_run``, would be) rewritten. Raises DuplicateIdError before
-    any change if two pages share an id."""
+    any change if two pages share an id. With ``dry_run`` and ``report``,
+    fills ``report`` with what would change in pages and tables.
+
+    Untyped pages get a type before anything is written (see
+    ``page_type.assign_types``); ``ask`` prompts for one, and without it
+    MissingTypeError is raised and nothing changes."""
     root = str(Path(root_dir).resolve())
     types = tuple(t.lower() for t in options.backlink_file_types)
     map_page = options.mindmap_page_loc and format_rel_path(
         options.mindmap_page_loc, root
     )
+    wants_report = options.dry_run and report is not None
     with SQLite(db_path) as database:
         page_db = PageDB(database)
         _record_last_run(page_db, root, db_path, options, types)
-        files = select_files(
-            page_db,
-            root,
-            types,
-            options.markdown_list,
-            options.validate_database,
-            options.change_only,
-        )
-        book = Book(
-            files,
-            root,
-            tag_case=options.tag_case,
-            page_types=options.page_types,
-            excluded=(map_page,) if map_page else (),
-        )
-        book.populate()
-        book.check_ids()
+        before = snapshot(database) if wants_report else {}
+        book = _open_book(page_db, root, types, options, map_page)
+        _check_types(book, options, ask, report)
         if options.validate_database:
             validate_book(book, page_db)
         if options.deleted_list:
@@ -170,6 +231,10 @@ def run(
             page_db, root, map_page, options.dry_run
         ):
             changed.append(map_page)
+        if wants_report:  # before the connection closes and rolls back
+            fill_report(
+                report, book, changed, map_page, before, snapshot(database)
+            )
         if not options.dry_run:
             page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
@@ -231,10 +296,22 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print the mind map viewer for Wiki.js Head HTML, then exit",
     )
+    type_check = parser.add_mutually_exclusive_group()
+    type_check.add_argument(
+        "--default-type",
+        metavar="TYPE",
+        help="give pages with no type this type (one of PAGE_TYPES)",
+    )
+    type_check.add_argument(
+        "--ignore-type-check",
+        action="store_true",
+        default=None,
+        help="do not ask for (or require) a type on untyped pages",
+    )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="report what would change; write no files or database rows",
+        help="show which pages and table rows would change; write nothing",
     )
     parser.add_argument(
         "--config",
@@ -263,6 +340,11 @@ def setup_logging(quiet: bool) -> None:
     )
 
 
+def _interactive() -> bool:
+    """Is someone at a terminal to answer the type prompt?"""
+    return sys.stdin.isatty() and sys.stderr.isatty()
+
+
 def cli(argv: Optional[Sequence[str]] = None) -> int:
     args = _parser().parse_args(argv)
     setup_logging(args.quiet)
@@ -282,6 +364,8 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
                 CHANGE_ONLY_KEY: args.change_only,
                 TAG_CASE_KEY: args.tag_case,
                 MINDMAP_KEY: args.mindmap_page_loc,
+                DEFAULT_TYPE_KEY: args.default_type,
+                IGNORE_TYPE_CHECK_KEY: args.ignore_type_check,
             },
             dotfile,
             db_path,
@@ -296,14 +380,26 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             tag_case=settings[TAG_CASE_KEY],
             page_types=tuple(settings[PAGE_TYPES_KEY]),
             mindmap_page_loc=settings[MINDMAP_KEY],
+            default_type=settings[DEFAULT_TYPE_KEY],
+            ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
         )
-        changed = run(settings[ROOT_KEY], db_path, options)
+        report = DryRunReport() if args.dry_run else None
+        ask = prompt_type if _interactive() else None
+        changed = run(
+            settings[ROOT_KEY], db_path, options, report=report, ask=ask
+        )
     except SettingsError as exc:
         log.error("%s", exc)
         return 1
     except DuplicateIdError as exc:
         log.error("%s", exc)
         return 2
+    except MissingTypeError as exc:
+        log.error("%s", exc)  # errors show even with -q
+        return 3
     verb = "would update" if args.dry_run else "updated"
     log.info("%s %d page(s)", verb, len(changed))
+    if report is not None:
+        # stdout is the product: shown even with -q
+        print(render_report(report))
     return 0

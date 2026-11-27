@@ -212,3 +212,7 @@ __marimo__/
 # Local test wiki (its own git repo) and the database built from it
 tests/Wiki/
 tests/backlinks.db
+
+# Sphinx docs build output
+docs/_build/
+docs/_generated/

@@ -6,6 +6,14 @@ that another page links to gets a `# Backlinks` section listing those pages,
 and link state is kept in a SQLite database so later runs only change what
 changed.
 
+Full documentation: `docs/` (Sphinx). Build it with
+`.venv/bin/python -m pip install -e ".[docs]" && .venv/bin/python -m sphinx -b html docs docs/_build/html`,
+then open `docs/_build/html/index.html`.
+
+A second command, `mdpage`, starts new pages from a template (`mdpage new`),
+finds pages (`mdpage search`) and prints links to them (`mdpage link`). See
+`docs/mdpage.rst`.
+
 ## Install
 
 Requires Python 3.9+. Installs the `backlinks` command.
@@ -44,10 +52,14 @@ Or let the helper script create a `.venv` for you:
 | `--tag-case MODE` | Recase tags: `keep` (default), `lower`, `upper` or `proper`. See TAG CASE below. |
 | `--mindmap-page-loc PATH` | Write the mind map page here (`.md`, relative to the wiki root). Also `--MINDMAP_PAGE_LOC`. Default: the `MINDMAP_PAGE_LOC` setting; no page if unset. See [Mind map in Wiki.js](#mind-map-in-wikijs). |
 | `--wikijs-snippet` | Print the mind map viewer to paste into Wiki.js Head HTML, then exit. Needs no database. |
-| `--dry-run` | Report which pages would change; write no files and no database rows. |
+| `--default-type TYPE` | Give every page this run reads that has no `type:` this type (one of `PAGE_TYPES`). Also the `DEFAULT_TYPE` setting. |
+| `--ignore-type-check` | Leave pages with no `type:` alone: no prompt, no failure. Also the `IGNORE_TYPE_CHECK` setting. Can't be combined with `--default-type`. |
+| `--dry-run` | Write nothing; print what would change. For each page: backlinks added (`+`), removed (`-`) or retitled (`~`), and front-matter changes. For each table (`md_tracker`, `linkage`, `page_tag`): the rows that would be inserted, updated (only the changed columns) or deleted. Timestamps and `config` are left out. |
 | `--config KEY=VALUE ...` | Store settings in the `config` table, then exit. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
 | `--del-config KEY ...` | Delete settings from the `config` table, then exit. |
 | `-q` | Only report problems. |
+
+**Page types.** Every page a run reads must have a `type:` from `PAGE_TYPES`. In a terminal, you're asked for each untyped page (Enter skips it, `q` quits without changing anything). With no terminal (the git hook, cron, piped input) and neither option above set, the run stops before changing anything, prints which pages have no type and how to fix it, and exits 3. That blocks the commit when it happens in the hook. Set `DEFAULT_TYPE` or `IGNORE_TYPE_CHECK` in `.backlinks` if the hook should get through.
 
 Try `--dry-run` first: on the first run every page missing `id`, `backlink`
 or `lock` in its front matter gets them added.
@@ -77,6 +89,8 @@ WHERE SETTINGS COME FROM  (first match wins)
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
+  DEFAULT_TYPE: note                     optional: type for untyped pages
+  IGNORE_TYPE_CHECK: false               optional: true skips the type check
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -84,11 +98,19 @@ TAG CASE
   on --validate-database. Locked pages keep their tags; the DB is recased.
 
 PAGE TYPE
-  An optional "type:" in front matter (note, quote, ...) is stored in
-  md_tracker.type, trimmed and lowercased. Values not in PAGE_TYPES are
-  stored as NULL with a warning. Pages are never rewritten for it.
-  Default PAGE_TYPES: note, quote, book, landing, recipe, idea, plan,
-  connection, howto.
+  "type:" in front matter (note, quote, ...) is stored in md_tracker.type,
+  trimmed and lowercased. Values not in PAGE_TYPES are stored as NULL with
+  a warning. Default PAGE_TYPES: note, quote, book, landing, recipe, idea,
+  plan, connection, howto.
+  A page this run reads with no type is given one, before anything is
+  written (locked pages are skipped):
+    --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
+    --default-type TYPE / DEFAULT_TYPE        every untyped page gets TYPE
+    in a terminal                             you are asked, page by page
+                                              (Enter skips, q quits)
+    no terminal (hook, cron, piped)           the run stops, prints which
+                                              pages and why, and exits 3
+  --dry-run never asks; it lists the untyped pages.
 
 MIND MAP
   View mind_map: one row per edge, source -> target. Columns: source_id,
@@ -118,6 +140,7 @@ GIT PRE-COMMIT HOOK
 
 EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
+  3 pages have no type and no terminal to ask (or you quit the prompt)
 ```
 
 A commit that only deletes pages makes the hook run a full pass, so the

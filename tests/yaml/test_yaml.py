@@ -397,3 +397,11 @@ def test_default_page_types() -> None:
 )
 def test_is_false(value, expected) -> None:
     assert is_false(value) is expected
+
+
+def test_parse_front_matter_keeps_dates_and_adds_nothing() -> None:
+    from backlinks.yaml import parse_front_matter
+
+    parsed = parse_front_matter("title: x\ndate: 2026-10-11T17:12:13.033Z\n")
+    assert parsed == {"title": "x", "date": "2026-10-11T17:12:13.033Z"}
+    assert parse_front_matter("") == {}

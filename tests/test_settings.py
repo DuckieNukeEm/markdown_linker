@@ -108,6 +108,7 @@ def test_resolve_precedence() -> None:
     }
 
 
+@pytest.mark.type_check_on
 def test_resolve_falls_back_to_defaults() -> None:
     assert resolve({}, {}, {}) == DEFAULTS
 
@@ -175,3 +176,28 @@ def test_mind_map_page_is_a_wiki_path(value: str, expected) -> None:
 def test_mind_map_page_rejects_non_markdown(value) -> None:
     with pytest.raises(SettingsError, match="MINDMAP_PAGE_LOC"):
         resolve({}, {}, {"MINDMAP_PAGE_LOC": value})
+
+
+@pytest.mark.type_check_on
+def test_type_check_settings_default_off() -> None:
+    merged = resolve({}, {}, {})
+    assert merged["DEFAULT_TYPE"] is None
+    assert merged["IGNORE_TYPE_CHECK"] is False
+
+
+def test_default_type_is_normalised() -> None:
+    assert (
+        resolve({}, {"DEFAULT_TYPE": " Quote "}, {})["DEFAULT_TYPE"] == "quote"
+    )
+
+
+def test_default_type_must_be_a_page_type() -> None:
+    with pytest.raises(SettingsError, match="DEFAULT_TYPE must be one of"):
+        resolve({}, {"DEFAULT_TYPE": "essay"}, {})
+    custom = resolve({}, {"DEFAULT_TYPE": "essay", "PAGE_TYPES": ["essay"]}, {})
+    assert custom["DEFAULT_TYPE"] == "essay"
+
+
+def test_ignore_type_check_must_be_bool() -> None:
+    with pytest.raises(SettingsError, match="IGNORE_TYPE_CHECK"):
+        resolve({}, {"IGNORE_TYPE_CHECK": "yes"}, {})

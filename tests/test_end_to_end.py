@@ -43,6 +43,7 @@ class Wiki:
         return ["--root", str(self.root), "--db", str(self.db)]
 
     def run(self, **kwargs) -> list[str]:
+        kwargs.setdefault("ignore_type_check", True)  # see conftest.py
         return run(str(self.root), str(self.db), RunOptions(**kwargs))
 
     def linkage(self) -> set[tuple]:
@@ -400,6 +401,8 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
             "howto",
         ],
         "MINDMAP_PAGE_LOC": None,
+        "DEFAULT_TYPE": None,
+        "IGNORE_TYPE_CHECK": True,
     }
     assert stored == {}
 
