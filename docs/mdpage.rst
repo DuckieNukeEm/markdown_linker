@@ -68,12 +68,33 @@ Search
 
    mdpage search Wiki luck skill
 
-This prints a link for every page under ``Wiki`` that contains *all* the
-terms, ignoring case. Each term can be anywhere in the title, tags or text.
-Narrow it with ``-t`` (title), ``-g`` (tags) or ``-b`` (text), which can be
-combined. ``-a``, the default, searches all three. The ``# Backlinks``
-section isn't searched, so a page doesn't match just because a matching page
-links to it. No matches: no output, and exit code 1.
+This prints a link for every page under ``Wiki`` whose title or tags contain
+*all* the terms, ignoring case. A term can be in the title and another in the
+tags. No matches: no output, and exit code 1.
+
+Titles and tags come from the ``backlinks`` database, not the files, so a
+search is fast however big the wiki is. The catch is that the database is
+only as current as the last ``backlinks`` run (or commit, with the hook). A
+page you just created or retitled won't show up until then.
+
+To search the page text, ask for it:
+
+``-b``
+   Page text only. This reads the files, so it is always current and needs
+   no database.
+``-a``
+   Title, tags and page text.
+``-t``, ``-g``
+   Title only, or tags only.
+
+Flags combine: ``-t -b`` searches titles and text. The ``# Backlinks``
+section is never searched, so a page doesn't match just because a matching
+page links to it. The generated mind map page is skipped, since it names
+every page.
+
+The database is found the same way ``backlinks`` finds it: ``--db``, or
+``SQLITE_DB_PATH`` in the nearest ``.backlinks``. Search opens it read-only.
+If there's no database, it says so and stops rather than returning nothing.
 
 Link
 ----

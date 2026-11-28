@@ -1,4 +1,4 @@
-"""mdpage search and mdpage link."""
+"""mdpage link."""
 
 from pathlib import Path
 
@@ -44,83 +44,7 @@ def wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return root
 
 
-def search(capsys, *args: str) -> tuple[int, list[str]]:
-    code = main(["search", *args])
-    return code, capsys.readouterr().out.splitlines()
-
-
 LUCK = "[Luck in Life](/SlipBox/luck.md)"
-BETS = "[Thinking in Bets](/SlipBox/bets.md)"
-ODDS = "[Odds and Ends](/Books/odds.md)"
-
-
-# ---------------------------------------------------------------------------
-# search
-# ---------------------------------------------------------------------------
-
-
-def test_search_all_fields_by_default_sorted_by_title(
-    wiki: Path, capsys
-) -> None:
-    assert search(capsys, str(wiki), "luck") == (0, [LUCK, ODDS, BETS])
-
-
-@pytest.mark.parametrize(
-    "flags, expected",
-    [
-        (["-t"], [LUCK]),
-        (["-g"], [BETS]),
-        (["-b"], [ODDS]),
-        (["-t", "-g"], [LUCK, BETS]),
-        (["-a", "-t"], [LUCK, ODDS, BETS]),
-    ],
-)
-def test_search_fields(wiki: Path, capsys, flags: list, expected: list) -> None:
-    assert search(capsys, str(wiki), "luck", *flags) == (0, expected)
-
-
-def test_search_needs_every_term_in_any_field(wiki: Path, capsys) -> None:
-    # "luck" is in the title, "skill" only in the body: still a match.
-    assert search(capsys, str(wiki), "LUCK", "skill") == (0, [LUCK])
-    assert search(capsys, str(wiki), "luck", "skill", "-t") == (1, [])
-
-
-def test_search_ignores_backlinks_section_and_hidden_folders(
-    wiki: Path, capsys
-) -> None:
-    _, lines = search(capsys, str(wiki), "luck")
-    assert not any(
-        "only_backlinked" in line or "hidden" in line for line in lines
-    )
-
-
-def test_search_no_match_exit_1(wiki: Path, capsys) -> None:
-    assert search(capsys, str(wiki), "zebra") == (1, [])
-
-
-def test_search_skips_bad_front_matter_with_warning(
-    wiki: Path, capsys, caplog: pytest.LogCaptureFixture
-) -> None:
-    (wiki / "bad.md").write_text("---\nid:x: y: z\n---\nluck\n")
-    assert search(capsys, str(wiki), "luck")[0] == 0
-    assert "/bad.md" in caplog.text and "skipping" in caplog.text
-
-
-def test_search_subfolder_uses_dotfile_root(wiki: Path, capsys) -> None:
-    (wiki / ".backlinks").write_text("SQLITE_DB_PATH: w.db\n")
-    assert search(capsys, str(wiki / "SlipBox"), "luck", "-t") == (0, [LUCK])
-
-
-def test_search_root_flag(wiki: Path, capsys) -> None:
-    code, lines = search(
-        capsys,
-        str(wiki / "SlipBox"),
-        "luck",
-        "-t",
-        "--root",
-        str(wiki / "SlipBox"),
-    )
-    assert (code, lines) == (0, ["[Luck in Life](/luck.md)"])
 
 
 # ---------------------------------------------------------------------------

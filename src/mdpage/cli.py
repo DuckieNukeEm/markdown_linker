@@ -12,10 +12,18 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Optional
 
+from backlinks.markdown import format_link
 from backlinks.settings import SettingsError
-from mdpage.link import LinkError, find_root, link_for, page_link
+from mdpage.link import LinkError, find_root, link_for
 from mdpage.new import NewPageError, new_page
-from mdpage.search import FIELDS, search
+from mdpage.search import (
+    DB_FIELDS,
+    DEFAULT_FIELDS,
+    FIELDS,
+    SearchError,
+    find_db,
+    search,
+)
 
 
 def _new_parser(sub: argparse._SubParsersAction) -> None:
@@ -42,11 +50,21 @@ def _search_parser(sub: argparse._SubParsersAction) -> None:
     find = sub.add_parser("search", help="find pages under a folder")
     find.add_argument("location", type=Path)
     find.add_argument("terms", nargs="+", metavar="TERM")
-    find.add_argument("-a", "--all", action="store_true", help="all (default)")
-    find.add_argument("-t", "--title", action="store_true", help="titles")
-    find.add_argument("-g", "--tags", action="store_true", help="tags")
-    find.add_argument("-b", "--body", action="store_true", help="page text")
+    find.add_argument(
+        "-a", "--all", action="store_true", help="title, tags and page text"
+    )
+    find.add_argument(
+        "-t", "--title", action="store_true", help="titles (database)"
+    )
+    find.add_argument(
+        "-g", "--tags", action="store_true", help="tags (database)"
+    )
+    find.add_argument(
+        "-b", "--body", action="store_true", help="page text (reads the files)"
+    )
     find.add_argument("--root", help="wiki root ('/' in links)")
+    find.add_argument("--db", help="backlinks database (default: .backlinks)")
+    find.epilog = "Default: titles and tags, from the database."
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -64,12 +82,14 @@ def _parser() -> argparse.ArgumentParser:
 
 def _run_search(args: argparse.Namespace) -> int:
     chosen = [f for f in FIELDS if getattr(args, f)]
-    fields = FIELDS if args.all or not chosen else chosen
+    fields = FIELDS if args.all else chosen or DEFAULT_FIELDS
     root = find_root(args.location, args.root) or args.location.resolve()
-    pages = search(args.location, root, args.terms, fields)
-    for page in pages:
-        print(page_link(page))
-    return 0 if pages else 1
+    needs_db = bool(DB_FIELDS & set(fields))
+    db_path = find_db(args.location, args.db) if needs_db else None
+    hits = search(args.location, root, args.terms, fields, db_path)
+    for hit in hits:
+        print(format_link(hit.title, hit.path))
+    return 0 if hits else 1
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -94,6 +114,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _run_search(args)
         print(link_for(args.md_file, find_root(args.md_file, args.root)))
         return 0
-    except (NewPageError, LinkError, SettingsError) as exc:
+    except (NewPageError, LinkError, SearchError, SettingsError) as exc:
         print(f"mdpage: error: {exc}", file=sys.stderr)
         return 1
