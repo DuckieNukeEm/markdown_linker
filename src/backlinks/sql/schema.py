@@ -14,6 +14,7 @@ CREATE_STATEMENTS = (
         update_datetime   text,
         tags              varchar(256),
         type              varchar(32),
+        edit_date         text,
         links_nbr         integer not null default 0,
         backlinks_nbr     integer not null default 0
     )
@@ -59,7 +60,11 @@ CREATE_STATEMENTS = (
 
 # Columns added after a table first shipped: (table, column, type). Older
 # databases get them via ``alter table`` when opened.
-MIGRATIONS = (("md_tracker", "type", "varchar(32)"),)
+# edit_date is the page's front-matter ``date`` (Wiki.js: last saved).
+MIGRATIONS = (
+    ("md_tracker", "type", "varchar(32)"),
+    ("md_tracker", "edit_date", "text"),
+)
 
 # Views are dropped and recreated on every connect, after MIGRATIONS, so they
 # always match this code.
@@ -124,6 +129,7 @@ COLUMNS = MappingProxyType(
             "update_datetime",
             "tags",
             "type",
+            "edit_date",
             "links_nbr",
             "backlinks_nbr",
         ),

@@ -44,6 +44,7 @@ def _page_node(row: Row) -> dict[str, Any]:
         "path": posixpath.splitext(row["file_path"])[0],  # Wiki.js URL
         "title": row["title"],
         "type": row["type"],
+        "updated": row.get("edit_date"),  # front-matter date (last saved)
     }
 
 
@@ -56,7 +57,9 @@ def _edge(row: Row) -> dict[str, str]:
 def build_graph(pages: Iterable[Row], edges: Iterable[Row]) -> dict[str, Any]:
     """Nodes (pages from md_tracker, tags from the edges) and unique edges.
 
-    Links to untracked pages (target NULL) have no node, so are dropped.
+    Links to untracked pages (target NULL) have no node, so are dropped. A
+    tag's ``updated`` is the newest ``updated`` of its pages (ISO dates
+    compare correctly as text), or None if none of them has a date.
     """
     edge_list = {
         json.dumps(e, sort_keys=True): e
@@ -64,10 +67,22 @@ def build_graph(pages: Iterable[Row], edges: Iterable[Row]) -> dict[str, Any]:
         if e["to"] is not None
     }
     nodes = [_page_node(row) for row in pages]
-    tags = {e["to"] for e in edge_list.values() if e["kind"] == "tag"}
+    dates = {n["id"]: n["updated"] for n in nodes}
+    newest: dict[str, Optional[str]] = {}
+    for e in edge_list.values():
+        if e["kind"] == "tag":
+            date = dates.get(e["from"])
+            newest[e["to"]] = max(
+                filter(None, (newest.get(e["to"]), date)), default=None
+            )
     nodes += [
-        {"id": tag, "kind": "tag", "title": tag[len(TAG_PREFIX) :]}
-        for tag in tags
+        {
+            "id": tag,
+            "kind": "tag",
+            "title": tag[len(TAG_PREFIX) :],
+            "updated": newest[tag],
+        }
+        for tag in newest
     ]
     return {
         MARKER: 1,

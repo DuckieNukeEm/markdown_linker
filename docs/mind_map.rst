@@ -61,6 +61,26 @@ Three views, each with its own address:
 * **Click** a node to focus on it and its neighbours. **Double-click** a page
   to open it.
 
+Updated date
+------------
+
+The **Updated** row finds pages by when they were last saved: the ``date:``
+Wiki.js writes into the front matter. Pick **after** or **before**, then drag
+the slider (earliest page to today) or type a day in the date box.
+
+* **Dim** fades pages outside the range and leaves the layout alone.
+* **Hide** removes them and redraws. While dragging, Hide waits until you let
+  go of the slider.
+* **✕** turns the filter off. It's off until you first use the slider or the
+  box.
+
+"After" includes the day itself; "before" doesn't. A tag counts as in range
+when any of its pages is. Pages with no ``date:`` are always out of range; the
+row says how many there are.
+
+Dates are stored by ``backlinks``, so run ``backlinks --validate-database``
+once after upgrading. Until then, pages show as "no date".
+
 If the page shows raw JSON, the viewer didn't run. Either the snippet isn't
 installed, or the browser couldn't load vis-network. The browser console
 says which.

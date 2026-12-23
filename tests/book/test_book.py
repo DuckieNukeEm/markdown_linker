@@ -181,3 +181,20 @@ def test_excluded_page_is_never_opened(wiki: Path) -> None:
     book.populate()
     assert list(book.binding) == ["/a.md"]
     assert book.get_page("/map.md") is None
+
+
+def test_validate_stores_front_matter_date(wiki: Path, page_db: PageDB) -> None:
+    text = page_text("d", "Dated").replace(
+        "tags: t\n", "tags: t\ndate: 2026-10-11T17:12:13.033Z\n"
+    )
+    write(wiki, "/d.md", text)
+    book = Book(["/d.md", "/b.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    assert page_db.pull_md(["d"])[0]["edit_date"] == "2026-10-11T17:12:13.033Z"
+    assert page_db.pull_md(["b"])[0]["edit_date"] is None
+    write(wiki, "/d.md", text.replace("2026-10-11", "2026-12-01"))
+    book = Book(["/d.md"], str(wiki))
+    book.populate()
+    book.validate(page_db)
+    assert page_db.pull_md(["d"])[0]["edit_date"].startswith("2026-12-01")

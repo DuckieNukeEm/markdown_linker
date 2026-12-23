@@ -17,8 +17,20 @@ from backlinks.mind_map import (
 from backlinks.sql import PageDB, SQLite
 
 PAGES = [
-    {"unique_id": "b", "file_path": "/sub/b.md", "title": "Beta", "type": None},
-    {"unique_id": "a", "file_path": "/a.md", "title": "Alpha", "type": "note"},
+    {
+        "unique_id": "b",
+        "file_path": "/sub/b.md",
+        "title": "Beta",
+        "type": None,
+        "edit_date": None,
+    },
+    {
+        "unique_id": "a",
+        "file_path": "/a.md",
+        "title": "Alpha",
+        "type": "note",
+        "edit_date": "2026-01-02T03:04:05.006Z",
+    },
 ]
 EDGES = [
     {"source_id": "a", "target": "b", "link_type": "linked"},
@@ -38,6 +50,7 @@ def test_build_graph_nodes_and_edges() -> None:
             "path": "/a",
             "title": "Alpha",
             "type": "note",
+            "updated": "2026-01-02T03:04:05.006Z",
         },
         {
             "id": "b",
@@ -45,8 +58,9 @@ def test_build_graph_nodes_and_edges() -> None:
             "path": "/sub/b",
             "title": "Beta",
             "type": None,
+            "updated": None,
         },
-        {"id": "tag:a", "kind": "tag", "title": "a"},
+        {"id": "tag:a", "kind": "tag", "title": "a", "updated": None},
     ]
     assert graph["edges"] == [
         {"from": "a", "kind": "linked", "to": "b"},
@@ -170,4 +184,38 @@ def test_wikijs_snippet_has_type_toggles(needle: str) -> None:
 
 @pytest.mark.parametrize("needle", ["filterQuery", 'el("mark"', "Filter: "])
 def test_wikijs_snippet_highlights_then_filters(needle: str) -> None:
+    assert needle in wikijs_snippet()
+
+
+def test_tag_updated_is_newest_of_its_pages() -> None:
+    pages = [
+        {
+            "unique_id": u,
+            "file_path": f"/{u}.md",
+            "title": u,
+            "type": None,
+            "edit_date": d,
+        }
+        for u, d in [
+            ("a", "2025-01-01T00:00:00.000Z"),
+            ("b", "2026-03-01T00:00:00.000Z"),
+            ("c", None),
+        ]
+    ]
+    edges = [
+        {"source_id": u, "target": tag, "link_type": "tag"}
+        for u, tag in [("a", "x"), ("b", "x"), ("c", "x"), ("c", "y")]
+    ]
+    tags = {
+        n["id"]: n["updated"]
+        for n in build_graph(pages, edges)["nodes"]
+        if n["kind"] == "tag"
+    }
+    assert tags == {"tag:x": "2026-03-01T00:00:00.000Z", "tag:y": None}
+
+
+@pytest.mark.parametrize(
+    "needle", ['type: "range"', 'type: "date"', '"Dim"', '"Hide"', "updated"]
+)
+def test_wikijs_snippet_has_date_filter(needle: str) -> None:
     assert needle in wikijs_snippet()

@@ -44,13 +44,15 @@ where li.source_to_target_link in ({paths})
 
 UPSERT_MD = """
 insert into md_tracker
-    (unique_id, file_path, title, creation_datetime, update_datetime, tags, type)
-values (?, ?, ?, coalesce(?, ?), ?, ?, ?)
+    (unique_id, file_path, title, creation_datetime, update_datetime, tags, type,
+     edit_date)
+values (?, ?, ?, coalesce(?, ?), ?, ?, ?, ?)
 on conflict (unique_id) do update set
     file_path = excluded.file_path,
     title = excluded.title,
     tags = excluded.tags,
     type = excluded.type,
+    edit_date = excluded.edit_date,
     update_datetime = excluded.update_datetime,
     creation_datetime = coalesce(?, md_tracker.creation_datetime)
 """
@@ -145,12 +147,14 @@ class PageDB:
         creation_date: Optional[str],
         tags: Sequence[str],
         page_type: Optional[str] = None,
+        edit_date: Optional[str] = None,
     ) -> None:
         """Create or update a page's md_tracker row and its page_tag rows,
         then refresh counts.
 
         ``creation_date`` comes from the YAML; if absent the existing value
-        is kept, or now is used for a new row.
+        is kept, or now is used for a new row. ``edit_date`` is the YAML
+        ``date`` (when the page was last saved), stored as written.
         """
         now = _now()
         created = None if creation_date in (None, "") else str(creation_date)
@@ -158,7 +162,7 @@ class PageDB:
         self.db.sql(
             UPSERT_MD,
             [markdown_id, relative_filepath, title, created, now, now]
-            + [tag_text, page_type, created],
+            + [tag_text, page_type, edit_date, created],
         )
         self.db.delete("page_tag", "page_id", markdown_id)
         for tag in tags:

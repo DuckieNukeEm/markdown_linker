@@ -837,3 +837,15 @@ def test_cli_prints_wikijs_snippet_without_a_database(
     out = capsys.readouterr().out
     assert "backlinks_mind_map" in out and "<script>" in out
     assert list(tmp_path.iterdir()) == []  # no DB created
+
+
+def test_mind_map_page_carries_edit_dates(wiki: Wiki) -> None:
+    text = wiki.read("/a.md").replace(
+        "tags: t\n", "tags: t\ndate: 2026-10-11T17:12:13.033Z\n"
+    )
+    wiki.write("/a.md", text)
+    wiki.run(mindmap_page_loc=MAP)
+    nodes = {n["id"]: n for n in map_graph(wiki)["nodes"]}
+    assert nodes["a"]["updated"] == "2026-10-11T17:12:13.033Z"
+    assert nodes["b"]["updated"] is None
+    assert nodes["tag:t"]["updated"] == "2026-10-11T17:12:13.033Z"

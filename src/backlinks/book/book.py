@@ -154,6 +154,7 @@ class Book:
                     _text(page.front_matter.get("dateCreated")),
                     page.tags,
                     page_type,
+                    _text(page.front_matter.get("date")),
                 )
             elif _counts_differ(row, page):
                 page_db.add_counts([page.unique_id])
@@ -166,6 +167,7 @@ def _row_differs(
         row["file_path"] != page.rel_path
         or row["title"] != _text(page.front_matter.get("title"))
         or row["type"] != page_type
+        or row["edit_date"] != _text(page.front_matter.get("date"))
         or page_db.pull_tags(page.unique_id) != page.tags
     )
 

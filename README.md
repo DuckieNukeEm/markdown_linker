@@ -214,6 +214,10 @@ A backlinks section looks like this and is kept sorted by title:
    - **Hover** a node for its title, type and path.
    - **Click** a node to focus it and its neighbours. Click empty space to reset.
    - **Double-click** a page to open it.
+   - **Updated:** pick after or before a day with the slider or the date box, then
+     choose **Dim** or **Hide**. ✕ clears it. This uses each page's front-matter
+     `date:`. Run `backlinks --validate-database` once after upgrading so the
+     dates are stored.
 
 ## Code map
 

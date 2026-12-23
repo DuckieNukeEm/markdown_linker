@@ -6,7 +6,8 @@
   (a list). Open a view directly with #pages, #tag-hubs or #tag-index.
   In Pages, the "Show tags" checkbox hides tags (link: #pages-notags).
   Legend chips toggle page types. Search highlights matches as you type;
-  Enter shows only the matches, Esc clears.
+  Enter shows only the matches, Esc clears. "Updated" dims or hides pages
+  (and tags) last saved before/after a day: slider or date box; ✕ clears.
 -->
 <script>
 (function () {
@@ -130,9 +131,48 @@
     return { byId: byId, pagesOfTag: pagesOfTag };
   }
 
+  // ---- dates: "updated" is the front-matter date (tags: newest page) -------
+
+  var DAY_MS = 86400000;
+
+  function dayOf(n) {  // "YYYY-MM-DD" (UTC) or null
+    return n && n.updated ? String(n.updated).slice(0, 10) : null;
+  }
+
+  function dayNumber(day) {
+    return Math.floor(Date.parse(day + "T00:00:00Z") / DAY_MS);
+  }
+
+  function dayText(number) {
+    return new Date(number * DAY_MS).toISOString().slice(0, 10);
+  }
+
+  // date: null (off) or { side: "after" | "before", day: "YYYY-MM-DD",
+  // hide: bool }. "after" includes the day itself; undated is out of range.
+  function pageInRange(n, date) {
+    if (!date) return true;
+    var day = dayOf(n);
+    if (!day) return false;
+    return date.side === "after" ? day >= date.day : day < date.day;
+  }
+
+  // Earliest page day and today (or the latest page day, if later).
+  function dateBounds(data) {
+    var days = data.nodes
+      .filter(function (n) { return n.kind === "page" && dayOf(n); })
+      .map(function (n) { return dayNumber(dayOf(n)); });
+    if (!days.length) return null;
+    var today = Math.floor(Date.now() / DAY_MS);
+    return { min: Math.min.apply(null, days),
+             max: Math.max(today, Math.max.apply(null, days)) };
+  }
+
   function tooltip(n, count) {
-    if (n.kind === "tag") return "tag: " + n.title + " (" + count + " pages)";
-    return [nameOf(n), "type: " + (n.type || "none"), n.path].join("\n");
+    var updated = "updated: " + (dayOf(n) || "no date");
+    if (n.kind === "tag") {
+      return ["tag: " + n.title + " (" + count + " pages)", updated].join("\n");
+    }
+    return [nameOf(n), "type: " + (n.type || "none"), updated, n.path].join("\n");
   }
 
   function visNode(n, count, hub) {
@@ -150,10 +190,15 @@
     return node;
   }
 
-  // The nodes and edges of one view. opts: showTags, hiddenTypes, filter.
+  // The nodes and edges of one view. opts: showTags, hiddenTypes, filter,
+  // date (only applied here in Hide mode; Dim mode only repaints).
   function graphFor(mode, data, idx, opts) {
     var hub = mode === "tag-hubs";
-    var pageOn = function (n) { return !opts.hiddenTypes[groupOf(n)]; };
+    var hideByDate = !!(opts.date && opts.date.hide);
+    var pageOn = function (n) {
+      return !opts.hiddenTypes[groupOf(n)] &&
+        (!hideByDate || pageInRange(n, opts.date));
+    };
     var keep = {}, counts = {};
     var tagged = {};
     data.edges.forEach(function (e) { if (e.kind === "tag") tagged[e.from] = true; });
@@ -165,7 +210,8 @@
       counts[n.id] = (idx.pagesOfTag[n.id] || []).filter(function (id) {
         return keep[id];
       }).length;
-      if (hub ? counts[n.id] > 0 : opts.showTags) keep[n.id] = true;
+      var shown = hub || hideByDate ? counts[n.id] > 0 : true;
+      if (shown && (hub || opts.showTags)) keep[n.id] = true;
     });
     if (opts.filter) {
       Object.keys(keep).forEach(function (id) {
@@ -188,15 +234,20 @@
     };
   }
 
-  // Visible pages per tag for the Tag index, honouring type toggles and filter.
-  function indexEntries(data, idx, hiddenTypes, filter) {
+  // Visible pages per tag for the Tag index, honouring type toggles, filter
+  // and (Hide mode) the date range.
+  function indexEntries(data, idx, hiddenTypes, filter, date) {
+    var hideByDate = !!(date && date.hide);
     var tags = data.nodes.filter(function (n) {
       return n.kind === "tag" && idx.pagesOfTag[n.id];
     });
     return tags.map(function (tag) {
       var pages = idx.pagesOfTag[tag.id]
         .map(function (id) { return idx.byId[id]; })
-        .filter(function (p) { return p && !hiddenTypes[groupOf(p)]; });
+        .filter(function (p) {
+          return p && !hiddenTypes[groupOf(p)] &&
+            (!hideByDate || pageInRange(p, date));
+        });
       if (filter && !matches(tag, filter)) {
         pages = pages.filter(function (p) { return matches(p, filter); });
       }
@@ -214,14 +265,15 @@
   function build(pre, data) {
     var idx = index(data);
     var state = { mode: "pages", showTags: true, hiddenTypes: {},
-                  filterQuery: "", liveQuery: "" };
+                  filterQuery: "", liveQuery: "", date: null };
     var ui = toolbar(pre);
     var fontColor = getComputedStyle(ui.root).color || "#333";
     var net = null, nodes = null, edges = null, labelToId = {};
 
     function opts(filter) {
       return { showTags: state.showTags, hiddenTypes: state.hiddenTypes,
-               filter: filter === undefined ? state.filterQuery : filter };
+               filter: filter === undefined ? state.filterQuery : filter,
+               date: state.date };
     }
 
     function redraw() {
@@ -292,20 +344,30 @@
       if (ui.status) ui.status.textContent = text;
     }
 
+    // A tag is in range when any of its pages is.
+    function nodeInRange(id) {
+      var n = idx.byId[id];
+      if (n.kind !== "tag") return pageInRange(n, state.date);
+      return (idx.pagesOfTag[id] || []).some(function (pid) {
+        return pageInRange(idx.byId[pid], state.date);
+      });
+    }
+
+    // Repaint for the date range (Dim mode) and the live search; the date
+    // wins, so an out-of-range search hit stays dimmed.
     function highlight(q) {
       if (!nodes) return;
       edges.update(edges.get().map(function (e) { return { id: e.id, hidden: false }; }));
-      if (!q) {
-        paint(function () { return "normal"; });
-        return setStatus("");
-      }
       var hits = 0;
       paint(function (n) {
+        if (state.date && !nodeInRange(n.id)) return "dim";
+        if (!q) return "normal";
         var hit = matches(idx.byId[n.id], q);
         hits += hit ? 1 : 0;
         return hit ? "match" : "dim";
       });
-      setStatus(hits + " match" + (hits === 1 ? "" : "es") + " · Enter to show only these");
+      setStatus(q ? hits + " match" + (hits === 1 ? "" : "es") +
+        " · Enter to show only these" : "");
     }
 
     function focus(id) {
@@ -355,11 +417,12 @@
         var n = idx.byId[p.nodes[0]];
         if (n && n.path) location.href = n.path;
       });
-      if (state.liveQuery) highlight(state.liveQuery);
+      if (state.liveQuery || state.date) highlight(state.liveQuery);
     }
 
     function drawIndex() {
-      var entries = indexEntries(data, idx, state.hiddenTypes, state.filterQuery);
+      var entries = indexEntries(
+        data, idx, state.hiddenTypes, state.filterQuery, state.date);
       var q = state.liveQuery;
       ui.list.replaceChildren();
       entries.forEach(function (entry) {
@@ -372,7 +435,7 @@
         box.appendChild(summary);
         var ul = el("ul");
         entry.pages.forEach(function (p) {
-          var li = el("li");
+          var li = el("li", pageInRange(p, state.date) ? {} : { style: "opacity:.35" });
           li.appendChild(markText(el("a", { href: p.path }), nameOf(p), q));
           if (p.type) li.appendChild(document.createTextNode(" · " + p.type));
           anyHit = anyHit || matches(p, q);
@@ -383,7 +446,7 @@
         ui.list.appendChild(box);
       });
       var pages = {};
-      indexEntries(data, idx, {}, "").forEach(function (entry) {
+      indexEntries(data, idx, {}, "", null).forEach(function (entry) {
         entry.pages.forEach(function (p) { pages[p.id] = p; });
       });
       fillLegend(Object.keys(pages).map(function (id) { return groupOf(pages[id]); }),
@@ -393,7 +456,7 @@
 
     function hasMatches(q) {
       if (state.mode === "tag-index") {
-        return indexEntries(data, idx, state.hiddenTypes, q).length > 0;
+        return indexEntries(data, idx, state.hiddenTypes, q, state.date).length > 0;
       }
       return graphFor(state.mode, data, idx, opts(q)).nodes.length > 0;
     }
@@ -412,6 +475,88 @@
       state.liveQuery = "";
       state.filterQuery = "";
       redraw();
+    }
+
+    // ---- date filter: off until the slider or the date box is used ------
+
+    var hideMode = false;
+
+    function dateCount() {
+      if (!state.date) {
+        ui.dateCount.textContent = "move the slider or pick a date";
+        return;
+      }
+      var pages = data.nodes.filter(function (n) { return n.kind === "page"; });
+      var inRange = pages.filter(function (n) {
+        return pageInRange(n, state.date);
+      }).length;
+      var undated = pages.filter(function (n) { return !dayOf(n); }).length;
+      ui.dateCount.textContent = inRange + " of " + pages.length + " pages" +
+        (undated ? " · " + undated + " have no date" : "");
+    }
+
+    function setDate(day) {
+      var wasHidden = !!(state.date && state.date.hide);
+      state.date = day ? { side: ui.dateSide.value, day: day, hide: hideMode } : null;
+      dateCount();
+      if (state.mode === "tag-index" || wasHidden || (state.date && hideMode)) {
+        redraw();
+      } else {
+        highlight(state.liveQuery);
+      }
+    }
+
+    function markMode() {
+      [[ui.dateDim, !hideMode], [ui.dateHide, hideMode]].forEach(function (b) {
+        b[0].style.fontWeight = b[1] ? "bold" : "normal";
+        b[0].style.background = b[1] ? "rgba(128,128,128,.25)" : "transparent";
+      });
+    }
+
+    function wireDates() {
+      var bounds = dateBounds(data);
+      if (!bounds) {  // no page has a date: nothing to filter on
+        ui.dateRow.style.display = "none";
+        return;
+      }
+      ui.dateSlider.min = bounds.min;
+      ui.dateSlider.max = bounds.max;
+      ui.dateSlider.value = bounds.max;
+      ui.dateBox.min = dayText(bounds.min);
+      ui.dateBox.max = dayText(bounds.max);
+      function fromSlider() {
+        ui.dateBox.value = dayText(+ui.dateSlider.value);
+        return ui.dateBox.value;
+      }
+      // Dim follows the slider live; Hide re-lays out, so it waits for release.
+      ui.dateSlider.addEventListener("input", function () {
+        var day = fromSlider();
+        if (!hideMode) setDate(day);
+      });
+      ui.dateSlider.addEventListener("change", function () { setDate(fromSlider()); });
+      ui.dateBox.addEventListener("change", function () {
+        if (!ui.dateBox.value) return setDate(null);
+        var day = Math.min(bounds.max, Math.max(bounds.min, dayNumber(ui.dateBox.value)));
+        ui.dateSlider.value = day;
+        setDate(fromSlider());
+      });
+      ui.dateSide.addEventListener("change", function () {
+        if (state.date) setDate(state.date.day);
+      });
+      [[ui.dateDim, false], [ui.dateHide, true]].forEach(function (b) {
+        b[0].addEventListener("click", function () {
+          hideMode = b[1];
+          markMode();
+          if (state.date) setDate(state.date.day);
+        });
+      });
+      ui.dateClear.addEventListener("click", function () {
+        ui.dateBox.value = "";
+        ui.dateSlider.value = bounds.max;
+        setDate(null);
+      });
+      markMode();
+      dateCount();
     }
 
     function writeHash() {
@@ -451,6 +596,7 @@
       if (ev.key === "Escape") clearFilter();
     });
     ui.filterChip.addEventListener("click", clearFilter);
+    wireDates();
     var start = fromHash(location.hash.slice(1));
     state.showTags = start.showTags;
     show(start.mode);
@@ -476,12 +622,39 @@
     ui.filterChip = el("button", { type: "button", title: "Clear filter",
       style: CHIP_STYLE + ";display:none" });
     [ui.search, ui.names, ui.filterChip].forEach(function (c) { bar.appendChild(c); });
+    dateBar(ui);
     ui.legend = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 8px" });
     ui.canvas = el("div", { style: "height:80vh;border:1px solid rgba(128,128,128,.4);border-radius:4px" });
     ui.list = el("div", { style: "display:none" });
-    [bar, ui.legend, ui.canvas, ui.list].forEach(function (c) { ui.root.appendChild(c); });
+    [bar, ui.dateRow, ui.legend, ui.canvas, ui.list].forEach(function (c) {
+      ui.root.appendChild(c);
+    });
     pre.replaceWith(ui.root);
     return ui;
+  }
+
+  // "Updated [after|before] slider [date] [Dim|Hide] [✕] count".
+  function dateBar(ui) {
+    ui.dateRow = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;" +
+      "align-items:center;margin:4px 0;font-size:13px" });
+    ui.dateSide = el("select", { title: "after: on or after the day" });
+    ["after", "before"].forEach(function (side) {
+      ui.dateSide.appendChild(el("option", { value: side }, side));
+    });
+    ui.dateSlider = el("input", { type: "range", step: "1",
+      style: "flex:1;min-width:160px" });
+    ui.dateBox = el("input", { type: "date" });
+    ui.dateDim = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Fade pages outside the range" }, "Dim");
+    ui.dateHide = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Remove pages outside the range" }, "Hide");
+    ui.dateClear = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Clear the date filter" }, "✕");
+    ui.dateCount = el("span", { style: "opacity:.8" });
+    [el("span", {}, "Updated"), ui.dateSide, ui.dateSlider, ui.dateBox,
+     ui.dateDim, ui.dateHide, ui.dateClear, ui.dateCount].forEach(function (c) {
+      ui.dateRow.appendChild(c);
+    });
   }
 
   // "#pages-notags" is the Pages view with tags off; anything unknown is Pages.

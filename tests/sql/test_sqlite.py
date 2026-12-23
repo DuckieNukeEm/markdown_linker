@@ -138,6 +138,8 @@ def test_old_md_tracker_gains_type_column(tmp_path: Path) -> None:
     with SQLite(path) as database:
         (row,) = database.read("md_tracker")
     assert "type" in columns(path, "md_tracker")
+    assert "edit_date" in columns(path, "md_tracker")
+    assert row["unique_id"] == "a" and row["edit_date"] is None
     assert (row["unique_id"], row["type"]) == ("a", None)
 
 

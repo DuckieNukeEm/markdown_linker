@@ -72,7 +72,9 @@ The database
 ------------
 
 ``md_tracker``
-   One row per page: id, path, title, tags, type, link and backlink counts.
+   One row per page: id, path, title, tags, type, ``edit_date`` (the
+   front-matter ``date``, when the page was last saved), link and backlink
+   counts.
 ``linkage``
    One row per link written in a file. That covers ordinary links and the
    lines in backlinks sections.
