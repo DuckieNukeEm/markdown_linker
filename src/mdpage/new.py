@@ -8,7 +8,10 @@ rewrite a page made here.
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import subprocess
 import uuid
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -17,7 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from backlinks.settings import PAGE_TYPES_KEY, find_dotfile, load_dotfile
-from backlinks.yaml import DEFAULT_PAGE_TYPES, dict_to_yaml
+from backlinks.yaml import DEFAULT_PAGE_TYPES, dict_to_yaml, wikijs_time
 
 BODY_TEMPLATES = ("quote", "recipe")  # other types use default.md
 DEFAULT_CITATION = "AMA"
@@ -93,12 +96,6 @@ def join_tags(values: Sequence[str]) -> Optional[str]:
     return ", ".join(tags) or None
 
 
-def _stamp(now: datetime) -> str:
-    """Wiki.js style UTC time: 2026-11-27T17:00:00.123Z."""
-    utc = now.astimezone(timezone.utc)
-    return f"{utc:%Y-%m-%dT%H:%M:%S}.{utc.microsecond // 1000:03d}Z"
-
-
 def body_for(
     page_type: Optional[str], title: Optional[str], citation: str
 ) -> str:
@@ -121,7 +118,7 @@ def render_page(
     page_id: str,
 ) -> str:
     """The whole page. The front matter is the same for every type."""
-    stamp = _stamp(now)
+    stamp = wikijs_time(now)
     front = {
         "title": title or None,
         "description": None,
@@ -136,6 +133,18 @@ def render_page(
         "type": page_type,
     }
     return f"{dict_to_yaml(front)}\n\n{body_for(page_type, title, citation)}"
+
+
+def open_in_editor(path: Path) -> Optional[str]:
+    """Open ``path`` in $VISUAL, else $EDITOR, else the desktop default
+    (xdg-open), and wait. Returns a warning if it could not be opened."""
+    editor = os.environ.get("VISUAL") or os.environ.get("EDITOR")
+    command = shlex.split(editor) if editor else ["xdg-open"]
+    try:
+        subprocess.run([*command, str(path)], check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        return f"{path} was created but not opened ({exc}); set $EDITOR"
+    return None
 
 
 def new_page(

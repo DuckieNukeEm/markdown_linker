@@ -2,6 +2,7 @@
 
 from backlinks.mind_map.mind_map import (
     MARKER,
+    MIND_MAP_ID,
     build_graph,
     parse_page,
     render_page,
@@ -11,6 +12,7 @@ from backlinks.mind_map.mind_map import (
 
 __all__ = [
     "MARKER",
+    "MIND_MAP_ID",
     "build_graph",
     "parse_page",
     "render_page",

@@ -25,17 +25,29 @@ def _dict_row(cursor: sqlite3.Cursor, row: tuple) -> Row:
     return {col[0]: value for col, value in zip(cursor.description, row)}
 
 
+def connect_read_only(db_path: PathLike) -> sqlite3.Connection:
+    """Open an existing database read-only: never creates or changes it."""
+    return sqlite3.connect(
+        f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
+    )
+
+
 def placeholders(count: int) -> str:
     return ", ".join("?" * count)
 
 
 class SQLite:
-    """Connection to the backlinks database. Writes need ``commit()``."""
+    """Connection to the backlinks database. Writes need ``commit()``.
 
-    def __init__(self, db_path: PathLike) -> None:
+    ``in_memory=True`` works on a copy in memory (empty if the file doesn't
+    exist yet): for dry runs, so the file is never created or changed.
+    """
+
+    def __init__(self, db_path: PathLike, in_memory: bool = False) -> None:
         self.path = Path(db_path)
         if not self.path.is_absolute():
             raise ValueError(f"SQLITE_DB_PATH must be absolute: {db_path}")
+        self.in_memory = in_memory
         self.conn = self.connect()
         self.init_db()
         self.commit()
@@ -48,7 +60,11 @@ class SQLite:
 
     def connect(self) -> sqlite3.Connection:
         # Default isolation level: implicit transactions, i.e. no autocommit.
-        conn = sqlite3.connect(self.path)
+        conn = sqlite3.connect(":memory:" if self.in_memory else self.path)
+        if self.in_memory and self.path.is_file():
+            source = connect_read_only(self.path)
+            source.backup(conn)
+            source.close()
         conn.row_factory = _dict_row
         return conn
 

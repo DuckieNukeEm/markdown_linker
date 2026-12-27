@@ -43,6 +43,10 @@ Reports and mind map
 
 .. automodule:: backlinks.dry_run
 
+.. automodule:: backlinks.report
+
+.. automodule:: backlinks.move
+
 .. automodule:: backlinks.mind_map.mind_map
 
 Utilities

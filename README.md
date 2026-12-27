@@ -10,9 +10,14 @@ Full documentation: `docs/` (Sphinx). Build it with
 `.venv/bin/python -m pip install -e ".[docs]" && .venv/bin/python -m sphinx -b html docs docs/_build/html`,
 then open `docs/_build/html/index.html`.
 
-A second command, `mdpage`, starts new pages from a template (`mdpage new`),
+A second command, `mdpage`, starts new pages from a template and opens them in
+`$EDITOR` (`mdpage new`; `-N` to not open),
 finds pages (`mdpage search`) and prints links to them (`mdpage link`). See
 `docs/mdpage.rst`.
+
+Maintenance: `backlinks report` lists broken links, unlinked pages, case-twin
+tags and untyped pages; `backlinks move OLD NEW` moves a page and rewrites
+links to it. See `docs/maintenance.rst`.
 
 ## Install
 

@@ -71,10 +71,15 @@ BETA_WITH_BACKLINK = page_text("b", "Beta", "Just text.\n") + (
     "\n# Backlinks\n\n- [Alpha](/a.md)\n"
 )
 
+# A page backlinks rewrites gets date: = the frozen clock (tests/conftest.py).
+BETA_REWRITTEN = BETA_WITH_BACKLINK.replace(
+    "lock: false\n", "lock: false\ndate: 2026-12-27T15:04:05.123Z\n"
+)
+
 
 def test_first_run_adds_backlink_and_records_links(wiki: Wiki) -> None:
     assert wiki.run() == ["/b.md"]
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
     assert wiki.linkage() == {("a", "/b.md", 0), ("b", "/a.md", 1)}
     tracker = wiki.tracker()
     assert tracker["a"]["links_nbr"] == 1
@@ -101,13 +106,13 @@ def test_stale_backlink_already_in_file_is_removed(wiki: Wiki) -> None:
     wiki.write("/c.md", page_text("c", "Gamma", "nothing\n"))
     wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Gamma](/c.md)\n")
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_backlink_to_missing_page_is_removed(wiki: Wiki) -> None:
     wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Ghost](/ghost.md)\n")
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_broken_image_and_external_links_get_no_backlinks(wiki: Wiki) -> None:
@@ -136,7 +141,7 @@ def test_status_updates_when_broken_link_is_fixed(wiki: Wiki) -> None:
 def test_anchor_link_creates_backlink(wiki: Wiki) -> None:
     wiki.write("/a.md", page_text("a", "Alpha", "[B](/b.md#part)\n"))
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_target_with_backlink_false_gets_none(wiki: Wiki) -> None:
@@ -190,7 +195,7 @@ def test_duplicate_ids_stop_the_run_before_any_write(wiki: Wiki) -> None:
 def test_bad_front_matter_page_is_skipped(wiki: Wiki) -> None:
     wiki.write("/bad.md", "---\ntags: a: b\n---\n[B](/b.md)\n")
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
     assert wiki.read("/bad.md") == "---\ntags: a: b\n---\n[B](/b.md)\n"
 
 
@@ -212,13 +217,13 @@ def test_dry_run_writes_no_files_and_no_database(wiki: Wiki) -> None:
 
 def test_markdown_list_limits_pages_but_opens_targets(wiki: Wiki) -> None:
     assert wiki.run(markdown_list=["/a.md"]) == ["/b.md"]
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_external_link_in_backlinks_section_is_dropped(wiki: Wiki) -> None:
     wiki.write("/b.md", BETA_WITH_BACKLINK + "- [Web](https://x.org)\n")
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_old_backlink_without_leading_slash_is_normalised(wiki: Wiki) -> None:
@@ -228,7 +233,7 @@ def test_old_backlink_without_leading_slash_is_normalised(wiki: Wiki) -> None:
         + "\n# Backlinks\n\n- [Alpha](a.md)\n",
     )
     wiki.run()
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
     assert ("b", "/a.md", 1) in wiki.linkage()
 
 
@@ -256,7 +261,7 @@ def test_deleted_page_with_its_own_backlinks_cleans_up(wiki: Wiki) -> None:
 
 def test_cli_runs_and_reports(wiki: Wiki) -> None:
     assert cli([*wiki.args, "-q"]) == 0
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_cli_dry_run(wiki: Wiki) -> None:
@@ -322,7 +327,7 @@ def test_locked_source_page_still_creates_backlinks(wiki: Wiki) -> None:
         "/a.md", flagged("a", "Alpha", "See [Beta](/b.md).\n", lock="true")
     )
     assert wiki.run() == ["/b.md"]
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_locked_page_untouched_when_linked_page_deleted(wiki: Wiki) -> None:
@@ -342,7 +347,10 @@ def test_backlink_false_removes_existing_backlinks(wiki: Wiki) -> None:
     assert wiki.run() == ["/b.md"]
     assert (
         wiki.read("/b.md")
-        == flagged("b", "Beta", "Just text.\n", backlink="false") + "\n"
+        == flagged("b", "Beta", "Just text.\n", backlink="false").replace(
+            "lock: false\n", "lock: false\ndate: 2026-12-27T15:04:05.123Z\n"
+        )
+        + "\n"
     )
     assert ("b", "/a.md", 1) not in wiki.linkage()
     assert wiki.run() == []
@@ -399,6 +407,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
             "plan",
             "connection",
             "howto",
+            "chapter",
         ],
         "MINDMAP_PAGE_LOC": None,
         "DEFAULT_TYPE": None,
@@ -580,7 +589,7 @@ def test_cli_without_root_fails(wiki: Wiki) -> None:
 def test_config_root_dir_is_used_by_next_run(wiki: Wiki) -> None:
     cli([*db_args(wiki), "--config", f"ROOT_DIR={wiki.root}"])
     assert cli([*db_args(wiki), "-q"]) == 0
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_run_does_not_clobber_user_config(wiki: Wiki) -> None:
@@ -594,7 +603,7 @@ def test_run_does_not_clobber_user_config(wiki: Wiki) -> None:
 def test_dotfile_alone_is_enough(wiki: Wiki) -> None:
     write_dotfile(wiki)
     assert cli(["-q"]) == 0
-    assert wiki.read("/b.md") == BETA_WITH_BACKLINK
+    assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def html_wiki(wiki: Wiki) -> None:
@@ -700,9 +709,9 @@ def test_tag_case_from_config_table(wiki: Wiki) -> None:
     assert "tags: T\n" in wiki.read("/a.md")
 
 
-def test_bad_tag_case_in_config_fails(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", "TAG_CASE=shouty"])
-    assert cli([*wiki.args, "-q"]) == 1
+def test_bad_tag_case_in_config_is_refused(wiki: Wiki) -> None:
+    assert cli([*db_args(wiki), "--config", "TAG_CASE=shouty"]) == 1
+    assert "TAG_CASE" not in config(wiki)
     assert "tags: t\n" in wiki.read("/a.md")
 
 
@@ -847,8 +856,9 @@ def test_mind_map_page_carries_edit_dates(wiki: Wiki) -> None:
     wiki.run(mindmap_page_loc=MAP)
     nodes = {n["id"]: n for n in map_graph(wiki)["nodes"]}
     assert nodes["a"]["updated"] == "2026-10-11T17:12:13.033Z"
-    assert nodes["b"]["updated"] is None
-    assert nodes["tag:t"]["updated"] == "2026-10-11T17:12:13.033Z"
+    # /b.md gained a backlink, so it was rewritten and re-dated to "now".
+    assert nodes["b"]["updated"] == STAMP
+    assert nodes["tag:t"]["updated"] == STAMP  # newest of /a.md and /b.md
 
 
 # The clock is frozen in tests/conftest.py.
@@ -874,3 +884,10 @@ def test_locked_page_keeps_its_date(wiki: Wiki) -> None:
     wiki.write("/b.md", locked)
     wiki.run()
     assert wiki.read("/b.md") == locked
+
+
+def test_real_clock_is_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    import backlinks.main
+
+    monkeypatch.undo()  # drop the frozen clock from conftest.py
+    assert backlinks.main._now().utcoffset().total_seconds() == 0

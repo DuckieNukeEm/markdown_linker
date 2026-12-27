@@ -66,6 +66,18 @@ RECIPE_BODY = "\n".join(
 )
 
 
+@pytest.fixture(autouse=True)
+def editor_calls(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Record editor launches instead of opening a real editor."""
+    calls: list = []
+    monkeypatch.delenv("VISUAL", raising=False)
+    monkeypatch.delenv("EDITOR", raising=False)
+    monkeypatch.setattr(
+        "mdpage.new.subprocess.run", lambda cmd, **kw: calls.append(cmd)
+    )
+    return calls
+
+
 def page(**kw) -> str:
     args = dict(
         title=None,
@@ -307,7 +319,69 @@ def test_new_pages_are_already_in_backlinks_format(tmp_path: Path) -> None:
     changed = run(str(wiki), str(tmp_path / "w.db"), RunOptions())
     assert changed == ["/beta.md"]
     after = (wiki / "beta.md").read_text()
-    assert after == before["beta.md"].rstrip("\n") + (
+    redated = re.sub(  # backlinks re-dates pages it rewrites (frozen clock)
+        r"\ndate: \S+\n",
+        "\ndate: 2026-12-27T15:04:05.123Z\n",
+        before["beta.md"],
+    )
+    assert after == redated.rstrip("\n") + (
         "\n\n# Backlinks\n\n- [Alpha](/alpha.md)\n"
     )
     assert (wiki / "alpha.md").read_text() == before["alpha.md"]
+
+
+# ---------------------------------------------------------------------------
+# opening the new page in an editor
+# ---------------------------------------------------------------------------
+
+
+def test_new_page_opens_in_editor_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, editor_calls: list
+) -> None:
+    monkeypatch.setenv("EDITOR", "nano -w")
+    target = tmp_path / "a.md"
+    assert main(["new", str(target)]) == 0
+    assert editor_calls == [["nano", "-w", str(target)]]
+
+
+def test_visual_wins_over_editor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, editor_calls: list
+) -> None:
+    monkeypatch.setenv("EDITOR", "nano")
+    monkeypatch.setenv("VISUAL", "code -w")
+    main(["new", str(tmp_path / "a.md")])
+    assert editor_calls[0][:2] == ["code", "-w"]
+
+
+def test_no_editor_set_uses_desktop_default(
+    tmp_path: Path, editor_calls: list
+) -> None:
+    main(["new", str(tmp_path / "a.md")])
+    assert editor_calls == [["xdg-open", str(tmp_path / "a.md")]]
+
+
+@pytest.mark.parametrize("flag", ["-N", "--no-open"])
+def test_no_open_flag(tmp_path: Path, editor_calls: list, flag: str) -> None:
+    assert main(["new", str(tmp_path / "a.md"), flag]) == 0
+    assert (tmp_path / "a.md").exists() and editor_calls == []
+
+
+def test_failed_new_never_opens_editor(
+    tmp_path: Path, editor_calls: list
+) -> None:
+    (tmp_path / "a.md").write_text("mine\n")
+    assert main(["new", str(tmp_path / "a.md")]) == 1
+    assert editor_calls == []
+
+
+def test_editor_that_cannot_run_still_creates_page(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    def broken(cmd, **kw):
+        raise FileNotFoundError(cmd[0])
+
+    monkeypatch.setattr("mdpage.new.subprocess.run", broken)
+    monkeypatch.setenv("EDITOR", "no-such-editor")
+    assert main(["new", str(tmp_path / "a.md")]) == 0
+    assert (tmp_path / "a.md").exists()
+    assert "set $EDITOR" in capsys.readouterr().err

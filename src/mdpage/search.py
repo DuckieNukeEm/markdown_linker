@@ -11,22 +11,21 @@ The database is opened read-only: searching never creates or changes it.
 from __future__ import annotations
 
 import logging
-import sqlite3
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
 from backlinks.markdown import Page
-from backlinks.mind_map import MARKER, parse_page
+from backlinks.mind_map import MARKER, MIND_MAP_ID, parse_page
 from backlinks.settings import DB_KEY, find_dotfile, load_dotfile
+from backlinks.sql import connect_read_only
 from backlinks.utils import format_rel_path, list_files
 from backlinks.yaml import FrontMatterError
 
 FIELDS = ("title", "tags", "body")
 DEFAULT_FIELDS = ("title", "tags")
 DB_FIELDS = frozenset({"title", "tags"})
-MIND_MAP_ID = "backlinks-mind-map"  # the id backlinks gives the mind map page
 
 log = logging.getLogger(__name__)
 
@@ -84,7 +83,7 @@ def _like_prefix(prefix: str) -> str:
 def db_entries(db_path: Path, prefix: str) -> dict[str, _Entry]:
     """Title and tags of every tracked page at or under wiki path
     ``prefix``, keyed by wiki path. Opened read-only."""
-    conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    conn = connect_read_only(db_path)
     try:
         rows = conn.execute(
             _DB_QUERY, (prefix, prefix, _like_prefix(prefix))

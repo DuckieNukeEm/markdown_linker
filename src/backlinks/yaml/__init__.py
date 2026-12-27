@@ -14,6 +14,7 @@ from backlinks.yaml.yaml import (
     pull_yaml,
     recase_tags,
     split_tags,
+    wikijs_time,
     yaml_splitter,
     yaml_to_dict,
 )
@@ -32,6 +33,7 @@ __all__ = [
     "pull_yaml",
     "recase_tags",
     "split_tags",
+    "wikijs_time",
     "yaml_splitter",
     "yaml_to_dict",
 ]

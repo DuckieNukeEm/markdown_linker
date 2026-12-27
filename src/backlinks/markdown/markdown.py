@@ -73,6 +73,9 @@ class Page:
     front_matter: dict[str, Any] = field(default_factory=dict)
     unique_id: str = ""
     tag_case: str = "keep"
+    # As read from disk, for the run summary (what changed).
+    start_backlinks: frozenset[str] = frozenset()
+    start_type: Optional[str] = None
 
     @classmethod
     def load(
@@ -91,6 +94,8 @@ class Page:
         page.split_backlinks()
         page.populate_links()
         page.backlink_finder()
+        page.start_backlinks = frozenset(page.backlinks)
+        page.start_type = page.page_type
         return page
 
     @property
@@ -115,12 +120,17 @@ class Page:
         return normalize_type(self.front_matter.get("type"))
 
     def set_type(self, value: str) -> None:
-        """Set ``type:`` in the front matter and mark the page for saving.
+        """Set ``type:`` and mark the page for saving."""
+        self._set_front_matter("type", value)
 
-        Other front matter lines are kept byte for byte (``dict_to_yaml``
-        reuses each unchanged line); ``type`` goes last if it is new.
-        """
-        self.front_matter = {**self.front_matter, "type": value}
+    def set_date(self, value: str) -> None:
+        """Set ``date:`` (Wiki.js: last saved) and mark the page for saving."""
+        self._set_front_matter("date", value)
+
+    def _set_front_matter(self, key: str, value: str) -> None:
+        """Other front matter lines are kept byte for byte (``dict_to_yaml``
+        reuses each unchanged line); ``key`` goes last if it is new."""
+        self.front_matter = {**self.front_matter, key: value}
         self.content["yaml"] = dict_to_yaml(
             self.front_matter, self.content["yaml"]
         )

@@ -6,15 +6,18 @@ sources for a run, and ``edit_config`` handles --config / --del-config.
 
 from __future__ import annotations
 
+import json
 import logging
 import posixpath
+import sqlite3
+import textwrap
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
 
-from backlinks.sql import PageDB, SQLite
+from backlinks.sql import PageDB, SQLite, connect_read_only
 from backlinks.weave import DEFAULT_BACKLINK_FILE_TYPES
 from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES
 
@@ -72,8 +75,8 @@ TAG CASE
 PAGE TYPE
   "type:" in front matter (note, quote, ...) is stored in md_tracker.type,
   trimmed and lowercased. Values not in PAGE_TYPES are stored as NULL with
-  a warning. Default PAGE_TYPES: note, quote, book, landing, recipe, idea,
-  plan, connection, howto.
+  a warning. Default PAGE_TYPES:
+{DEFAULT_TYPES}
   A page this run reads with no type is given one, before anything is
   written (locked pages are skipped):
     --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
@@ -102,6 +105,11 @@ STORING SETTINGS IN THE DB
   backlinks --del-config KEY [KEY ...]
   Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
 
+OTHER COMMANDS
+  backlinks report [--db DB]          broken links, pages with no links,
+                                      case-twin tags, untyped pages
+  backlinks move OLD NEW [--dry-run]  move a page and rewrite links to it
+
 GIT PRE-COMMIT HOOK
   printf '#!/bin/sh\\nexec backlinks-hook\\n' > .git/hooks/pre-commit
   chmod +x .git/hooks/pre-commit
@@ -113,7 +121,15 @@ GIT PRE-COMMIT HOOK
 EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
   3 pages have no type and no terminal to ask (or you quit the prompt)
-"""
+""".replace(
+    "{DEFAULT_TYPES}",
+    textwrap.fill(
+        ", ".join(DEFAULT_PAGE_TYPES),
+        76,
+        initial_indent="    ",
+        subsequent_indent="    ",
+    ),
+)
 
 
 log = logging.getLogger(__name__)
@@ -252,11 +268,23 @@ def locate(db_flag: Optional[str], start: Path) -> tuple[dict, str]:
     return dotfile, str(Path(db_path).expanduser().resolve())
 
 
+def read_db_config(db_path: str) -> dict[str, Any]:
+    """The config table, read-only; {} if the database doesn't exist yet."""
+    if not Path(db_path).is_file():
+        return {}
+    conn = connect_read_only(db_path)
+    try:
+        rows = conn.execute("select key, value from config").fetchall()
+    except sqlite3.OperationalError:  # a database without the config table
+        return {}
+    finally:
+        conn.close()
+    return {key: json.loads(value) for key, value in rows}
+
+
 def load_settings(cli_values: dict, dotfile: dict, db_path: str) -> dict:
     """Resolved settings; ROOT_DIR is required."""
-    with SQLite(db_path) as database:
-        db_config = PageDB(database).load_config()
-    settings = resolve(cli_values, dotfile, db_config)
+    settings = resolve(cli_values, dotfile, read_db_config(db_path))
     if not settings.get(ROOT_KEY):
         raise SettingsError(f"no wiki root: pass --root or set {ROOT_KEY}")
     return settings
@@ -265,10 +293,18 @@ def load_settings(cli_values: dict, dotfile: dict, db_path: str) -> dict:
 def edit_config(
     db_path: str, sets: dict, deletes: Sequence[str], dotfile: dict
 ) -> None:
-    """Apply --del-config, then --config, to the config table."""
+    """Apply --del-config, then --config, to the config table.
+
+    The new values get the same checks a run applies (``resolve``), against
+    the settings they will live with; a bad value stores nothing.
+    """
     check_not_reserved([*sets, *deletes])
     with SQLite(db_path) as database:
         page_db = PageDB(database)
+        kept = {
+            k: v for k, v in page_db.load_config().items() if k not in deletes
+        }
+        resolve(sets, dotfile, kept)  # raises SettingsError: nothing stored
         removed = page_db.delete_config(deletes)
         page_db.save_config(sets)
         page_db.commit()

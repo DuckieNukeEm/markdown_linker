@@ -1,5 +1,6 @@
 """mdpage search: title and tags from the backlinks database, body from files."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -229,3 +230,33 @@ def test_bad_front_matter_is_skipped_with_warning_in_body_search(
     (wiki.root / "bad.md").write_text("---\nid:x: y: z\n---\nluck\n")
     assert search(capsys, "wiki", "luck", "-b")[0] == 0
     assert "/bad.md" in caplog.text and "skipping" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# machine-readable output
+# ---------------------------------------------------------------------------
+
+
+def test_paths_output(wiki: Wiki, capsys) -> None:
+    assert search(capsys, "wiki", "luck", "--paths") == (
+        0,
+        ["/SlipBox/luck.md", "/SlipBox/bets.md"],
+    )
+
+
+def test_json_output(wiki: Wiki, capsys) -> None:
+    assert main(["search", "wiki", "luck", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out) == [
+        {"title": "Luck in Life", "path": "/SlipBox/luck.md"},
+        {"title": "Thinking in Bets", "path": "/SlipBox/bets.md"},
+    ]
+
+
+def test_json_no_match_is_empty_list_and_exit_1(wiki: Wiki, capsys) -> None:
+    assert main(["search", "wiki", "zebra", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_json_and_paths_are_exclusive(wiki: Wiki) -> None:
+    with pytest.raises(SystemExit):
+        main(["search", "wiki", "luck", "--json", "--paths"])

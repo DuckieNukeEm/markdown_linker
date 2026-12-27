@@ -11,7 +11,7 @@ import dataclasses
 import logging
 import sys
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -20,6 +20,7 @@ from backlinks.dry_run import DryRunReport, fill_report
 from backlinks.dry_run import render as render_report
 from backlinks.dry_run import snapshot
 from backlinks.mind_map import wikijs_snippet, write_mind_map
+from backlinks.move import MoveError, apply_move, plan_move, wiki_path
 from backlinks.page_type import (
     Ask,
     MissingTypeError,
@@ -27,6 +28,9 @@ from backlinks.page_type import (
     prompt_type,
     untyped,
 )
+from backlinks.report import ReportError
+from backlinks.report import render as render_health
+from backlinks.report import report as health_report
 from backlinks.settings import (
     CHANGE_ONLY_KEY,
     DB_KEY,
@@ -54,7 +58,7 @@ from backlinks.weave import (
     validate_book,
     weave,
 )
-from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES
+from backlinks.yaml import DEFAULT_PAGE_TYPES, TAG_CASES, wikijs_time
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +93,10 @@ class RunOptions:
 
 def _jsonable(value: Any) -> Any:
     return list(value) if isinstance(value, (list, tuple)) else value
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _default_files(root: str, types: Sequence[str]) -> list[str]:
@@ -211,7 +219,7 @@ def run(
         options.mindmap_page_loc, root
     )
     wants_report = options.dry_run and report is not None
-    with SQLite(db_path) as database:
+    with SQLite(db_path, in_memory=options.dry_run) as database:
         page_db = PageDB(database)
         _record_last_run(page_db, root, db_path, options, types)
         before = snapshot(database) if wants_report else {}
@@ -225,7 +233,8 @@ def run(
             remove_md(page_db, options.deleted_list, root)
         book.validate(page_db)
         weave(book, page_db, types)
-        book.validate(page_db)  # refresh counts after weave
+        book.stamp_changed(wikijs_time(_now()))  # pages about to be rewritten
+        book.validate(page_db)  # refresh counts and edit_date after weave
         changed = book.save_updates(dry_run=options.dry_run)
         if map_page and write_mind_map(
             page_db, root, map_page, options.dry_run
@@ -238,7 +247,29 @@ def run(
         if not options.dry_run:
             page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
+    _log_summary(book, changed, options.dry_run)
     return changed
+
+
+def _log_summary(book: Book, changed: Sequence[str], dry_run: bool) -> None:
+    """One line on what changed; skipped pages also as a WARNING (-q)."""
+    pages = [p for p in book.pages() if not p.locked]
+    added = sum(len(set(p.backlinks) - p.start_backlinks) for p in pages)
+    removed = sum(len(p.start_backlinks - set(p.backlinks)) for p in pages)
+    typed = sum(1 for p in pages if p.start_type is None and p.page_type)
+    log.info(
+        "%s %d page(s): +%d backlinks, -%d removed, %d re-typed, %d skipped",
+        "would update" if dry_run else "updated",
+        len(changed),
+        added,
+        removed,
+        typed,
+        len(book.skipped),
+    )
+    if book.skipped:
+        log.warning(
+            "%d page(s) skipped (see warnings above)", len(book.skipped)
+        )
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -273,7 +304,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--change-only",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=None,
         help="only process pages modified since the last run "
         "(ignored with --validate-database)",
@@ -304,7 +335,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     type_check.add_argument(
         "--ignore-type-check",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         default=None,
         help="do not ask for (or require) a type on untyped pages",
     )
@@ -345,7 +376,99 @@ def _interactive() -> bool:
     return sys.stdin.isatty() and sys.stderr.isatty()
 
 
+def options_from(settings: dict, **run_flags: Any) -> RunOptions:
+    """RunOptions from resolved settings; ``run_flags`` override them."""
+    options = RunOptions(
+        backlink_file_types=tuple(settings[TYPES_KEY]),
+        change_only=settings[CHANGE_ONLY_KEY],
+        tag_case=settings[TAG_CASE_KEY],
+        page_types=tuple(settings[PAGE_TYPES_KEY]),
+        mindmap_page_loc=settings[MINDMAP_KEY],
+        default_type=settings[DEFAULT_TYPE_KEY],
+        ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
+    )
+    return dataclasses.replace(options, **run_flags)
+
+
+def _move_cli(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="backlinks move",
+        description="Move a page and rewrite every link to it.",
+    )
+    parser.add_argument("old", help="the page to move (wiki or file path)")
+    parser.add_argument("new", help="where to move it (.md)")
+    parser.add_argument("--root", help="wiki root directory ('/' in links)")
+    parser.add_argument("--db", help="path of the SQLite database")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="show what would change"
+    )
+    parser.add_argument(
+        "-q", "--quiet", action="store_true", help="only report problems"
+    )
+    args = parser.parse_args(argv)
+    setup_logging(args.quiet)
+    try:
+        dotfile, db_path = locate(args.db, Path.cwd())
+        settings = load_settings({ROOT_KEY: args.root}, dotfile, db_path)
+        root = Path(settings[ROOT_KEY]).resolve()
+        old = wiki_path(args.old, root, must_exist=True)
+        new = wiki_path(args.new, root, must_exist=False)
+        rewrites, locked = plan_move(root, old, new)
+    except (SettingsError, MoveError) as exc:
+        log.error("%s", exc)
+        return 1
+    counts = (
+        f"{sum(r.links for r in rewrites)} link(s) in {len(rewrites)} page(s)"
+    )
+    if args.dry_run:
+        print(f"would move {old} -> {new}; would rewrite {counts}")
+        for rewrite in rewrites:
+            print(f"  {rewrite.path}: {rewrite.links} link(s)")
+        return 0
+    apply_move(root, old, new, rewrites)
+    print(f"moved {old} -> {new}; rewrote {counts}")
+    # Like the hook for a rename: old path deleted; the new path and every
+    # page that linked to it read (locked ones too, to drop stale backlinks).
+    edited = [r.path for r in rewrites if r.path != old] + locked
+    run(
+        str(root),
+        db_path,
+        options_from(
+            settings,
+            markdown_list=(new, *edited),
+            deleted_list=(old,),
+            ignore_type_check=True,
+        ),
+    )
+    return 0
+
+
+def _report_cli(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="backlinks report",
+        description="List broken links, pages with no links, tags that "
+        "differ only by case, and untyped pages. Read-only.",
+    )
+    parser.add_argument("--db", help="path of the SQLite database")
+    args = parser.parse_args(argv)
+    setup_logging(False)
+    try:
+        _, db_path = locate(args.db, Path.cwd())
+        print(render_health(health_report(db_path)))
+    except (SettingsError, ReportError) as exc:
+        log.error("%s", exc)
+        return 1
+    return 0
+
+
+# ``backlinks <command> ...``; page arguments are .md paths, so no clash.
+COMMANDS = {"report": _report_cli, "move": _move_cli}
+
+
 def cli(argv: Optional[Sequence[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in COMMANDS:
+        return COMMANDS[argv[0]](argv[1:])
     args = _parser().parse_args(argv)
     setup_logging(args.quiet)
     if args.wikijs_snippet:
@@ -370,24 +493,16 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
             dotfile,
             db_path,
         )
-        options = RunOptions(
+        options = options_from(
+            settings,
             markdown_list=tuple(args.files),
             validate_database=args.validate_database,
             deleted_list=tuple(args.deleted),
-            backlink_file_types=tuple(settings[TYPES_KEY]),
             dry_run=args.dry_run,
-            change_only=settings[CHANGE_ONLY_KEY],
-            tag_case=settings[TAG_CASE_KEY],
-            page_types=tuple(settings[PAGE_TYPES_KEY]),
-            mindmap_page_loc=settings[MINDMAP_KEY],
-            default_type=settings[DEFAULT_TYPE_KEY],
-            ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
         )
         report = DryRunReport() if args.dry_run else None
         ask = prompt_type if _interactive() else None
-        changed = run(
-            settings[ROOT_KEY], db_path, options, report=report, ask=ask
-        )
+        run(settings[ROOT_KEY], db_path, options, report=report, ask=ask)
     except SettingsError as exc:
         log.error("%s", exc)
         return 1
@@ -397,8 +512,6 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
     except MissingTypeError as exc:
         log.error("%s", exc)  # errors show even with -q
         return 3
-    verb = "would update" if args.dry_run else "updated"
-    log.info("%s %d page(s)", verb, len(changed))
     if report is not None:
         # stdout is the product: shown even with -q
         print(render_report(report))

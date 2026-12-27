@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from datetime import datetime, timezone
 from typing import Any, Optional
 
 import yaml
@@ -44,6 +45,7 @@ DEFAULT_PAGE_TYPES: tuple[str, ...] = (
     "plan",
     "connection",
     "howto",
+    "chapter",
 )
 _TAG_WORD = re.compile(r"[^\s,]+")
 
@@ -86,6 +88,12 @@ def recase_tags(tags: Any, case: str) -> Any:
     if isinstance(tags, list):
         return [apply_case(t, case) if isinstance(t, str) else t for t in tags]
     return tags
+
+
+def wikijs_time(now: datetime) -> str:
+    """Wiki.js style UTC time, as in ``date:``: 2026-11-27T17:00:00.123Z."""
+    utc = now.astimezone(timezone.utc)
+    return f"{utc:%Y-%m-%dT%H:%M:%S}.{utc.microsecond // 1000:03d}Z"
 
 
 def normalize_type(value: Any) -> Optional[str]:

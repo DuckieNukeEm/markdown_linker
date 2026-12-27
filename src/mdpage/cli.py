@@ -6,6 +6,7 @@ Exit codes: 0 ok, 1 error (or no search match), 2 bad arguments.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -15,7 +16,7 @@ from typing import Optional
 from backlinks.markdown import format_link
 from backlinks.settings import SettingsError
 from mdpage.link import LinkError, find_root, link_for
-from mdpage.new import NewPageError, new_page
+from mdpage.new import NewPageError, new_page, open_in_editor
 from mdpage.search import (
     DB_FIELDS,
     DEFAULT_FIELDS,
@@ -44,6 +45,12 @@ def _new_parser(sub: argparse._SubParsersAction) -> None:
         "--backlink", action=argparse.BooleanOptionalAction, default=True
     )
     new.add_argument("--force", action="store_true", help="replace a file")
+    new.add_argument(
+        "-N",
+        "--no-open",
+        action="store_true",
+        help="don't open the new page in $VISUAL / $EDITOR",
+    )
 
 
 def _search_parser(sub: argparse._SubParsersAction) -> None:
@@ -64,6 +71,13 @@ def _search_parser(sub: argparse._SubParsersAction) -> None:
     )
     find.add_argument("--root", help="wiki root ('/' in links)")
     find.add_argument("--db", help="backlinks database (default: .backlinks)")
+    output = find.add_mutually_exclusive_group()
+    output.add_argument(
+        "--json", action="store_true", help='print [{"title", "path"}, ...]'
+    )
+    output.add_argument(
+        "--paths", action="store_true", help="print one wiki path per line"
+    )
     find.epilog = "Default: titles and tags, from the database."
 
 
@@ -87,8 +101,10 @@ def _run_search(args: argparse.Namespace) -> int:
     needs_db = bool(DB_FIELDS & set(fields))
     db_path = find_db(args.location, args.db) if needs_db else None
     hits = search(args.location, root, args.terms, fields, db_path)
-    for hit in hits:
-        print(format_link(hit.title, hit.path))
+    if args.json:
+        print(json.dumps([{"title": h.title, "path": h.path} for h in hits]))
+    for hit in [] if args.json else hits:
+        print(hit.path if args.paths else format_link(hit.title, hit.path))
     return 0 if hits else 1
 
 
@@ -97,18 +113,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
     try:
         if args.command == "new":
-            print(
-                new_page(
-                    args.location,
-                    args.title,
-                    args.tags,
-                    args.page_type,
-                    args.citation,
-                    args.lock,
-                    args.backlink,
-                    args.force,
-                )
+            path = new_page(
+                args.location,
+                args.title,
+                args.tags,
+                args.page_type,
+                args.citation,
+                args.lock,
+                args.backlink,
+                args.force,
             )
+            print(path, flush=True)  # before the editor takes the terminal
+            warning = None if args.no_open else open_in_editor(path)
+            if warning:
+                print(f"mdpage: warning: {warning}", file=sys.stderr)
             return 0
         if args.command == "search":
             return _run_search(args)

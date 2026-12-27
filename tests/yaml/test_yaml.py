@@ -381,6 +381,7 @@ def test_default_page_types() -> None:
         "plan",
         "connection",
         "howto",
+        "chapter",
     )
 
 

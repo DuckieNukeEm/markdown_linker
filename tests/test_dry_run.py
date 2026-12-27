@@ -147,7 +147,7 @@ def test_dry_run_reports_deleted_page_rows(wiki: Wiki) -> None:
 def test_dry_run_reports_front_matter_changes(wiki: Wiki) -> None:
     wiki.write("/c.md", "---\ntitle: Gamma\ntags: ML, AI\n---\nBody\n")
     text = wiki.dry(tag_case="lower")
-    assert "  /c.md\n    ~ front matter  adds backlink, id, lock" in text
+    assert "  /c.md\n    ~ front matter  adds backlink, date, id, lock" in text
     assert '~ front matter  tags "ML, AI" -> "ml, ai"' in text
 
 
@@ -190,4 +190,9 @@ def test_dry_run_does_not_report_wiki_js_dates_as_changed(wiki: Wiki) -> None:
     wiki.write("/b.md", dated + "backlink: true\nlock: false\n---\nText\n")
     text = wiki.dry()
     assert "+ backlink  [Alpha](/a.md)" in text
-    assert "front matter" not in text
+    # The page is re-dated (it gains a backlink); the old date must still be
+    # read as written, not as a parsed datetime ("... +00:00").
+    assert (
+        'date "2026-10-11T17:12:13.033Z" -> "2026-12-27T15:04:05.123Z"' in text
+    )
+    assert "+00:00" not in text

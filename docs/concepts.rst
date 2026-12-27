@@ -70,7 +70,8 @@ the file. The usual cause is a missing space after a colon, as in
 What gets written, and when
 ---------------------------
 
-A file is only written if something in it changes. The run decides which
+A file is only written if something in it changes. When it is, its ``date:``
+is set to the time of the run, the same as a save in Wiki.js. The run decides which
 pages to read:
 
 * ``backlinks`` reads every page.

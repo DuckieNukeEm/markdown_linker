@@ -78,6 +78,9 @@ the slider (earliest page to today) or type a day in the date box.
 when any of its pages is. Pages with no ``date:`` are always out of range; the
 row says how many there are.
 
+A page ``backlinks`` rewrites (a new backlink, added ``id``/``type``) gets
+the time of that run as its ``date:``, so it counts as just updated.
+
 Dates are stored by ``backlinks``, so run ``backlinks --validate-database``
 once after upgrading. Until then, pages show as "no date".
 

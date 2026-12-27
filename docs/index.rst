@@ -50,6 +50,7 @@ left alone. :doc:`concepts` explains each of them.
    git_hook
    mind_map
    mdpage
+   maintenance
 
 .. toctree::
    :maxdepth: 2

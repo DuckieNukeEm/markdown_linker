@@ -131,7 +131,7 @@ def test_dry_run_with_default_shows_type_added(wiki: Path) -> None:
     options = RunOptions(dry_run=True, default_type="note")
     run(str(wiki), str(db(wiki)), options, report=report)
     text = render(report)
-    assert "  /a.md\n    ~ front matter  adds type" in text
+    assert "  /a.md\n    ~ front matter  adds date, type" in text
     assert "Pages without a type" not in text
     assert "type:" not in (wiki / "a.md").read_text()
 

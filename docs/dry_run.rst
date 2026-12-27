@@ -1,9 +1,10 @@
 Reading a dry run
 =================
 
-``--dry-run`` does the whole run and then throws it away. No file is written
-and no database row is kept. What you get is a report of what *would* have
-happened. It goes to standard output and shows even with ``-q``.
+``--dry-run`` does the whole run on an in-memory copy of the database and
+then throws it away. No page is written, and the database file is not
+touched at all (not even created if it doesn't exist yet). What you get is
+a report of what *would* have happened. It goes to standard output and shows even with ``-q``.
 
 This is real output from a two-page wiki where ``alpha.md`` links to
 ``beta.md`` (ids shortened):

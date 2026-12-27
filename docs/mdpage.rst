@@ -1,122 +1,272 @@
 mdpage
 ======
 
-A second command, installed alongside ``backlinks``, for the everyday jobs:
-starting a page, finding one, and linking to one.
+``mdpage`` is the second command installed with this package. It has three
+subcommands:
 
-New page
---------
+``new``
+   Write a page from a template.
+``search``
+   Find pages.
+``link``
+   Print a markdown link to a page.
+
+The code is in ``src/mdpage/``: ``cli.py`` (arguments), ``new.py``,
+``search.py`` and ``link.py``. It imports page parsing, front matter and path
+helpers from ``backlinks`` instead of copying them, so pages ``mdpage``
+writes are already in the form ``backlinks`` expects.
+
+Exit codes, for all three:
+
+0
+   Success.
+1
+   An error, or ``search`` found nothing.
+2
+   Bad arguments (argparse).
+
+Errors go to stderr as ``mdpage: error: ...``.
+
+mdpage new
+----------
+
+Write a new page from a template, print its path, then open it in an editor.
 
 .. code-block:: bash
 
    mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck --type note
 
-This writes ``Wiki/SlipBox/luck_in_life.md`` and prints the path. Give a
-folder and the file is named from the title, lowercased with underscores.
-Give a path ending in ``.md`` and that's the file. Any folder ``mdpage`` has
-to create gets underscores instead of spaces; folders that already exist are
-left as they are.
+Every option:
 
-Every page starts with the same front matter, already in the form
-``backlinks`` expects, so ``backlinks`` won't need to rewrite it:
+.. code-block:: text
 
-.. code-block:: yaml
+   $ mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck \
+         --type quote --citation APA --lock --no-backlink --force -N
+   Wiki/SlipBox/luck_in_life.md
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 18 16 42
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``LOCATION``
+     - path (required)
+     -
+     - A path ending in ``.md`` is the file to write. Anything else is a
+       folder: the file is named from ``--title`` (lowercase, ``_`` for spaces
+       and punctuation, apostrophes dropped). Missing folders are created,
+       with ``_`` in place of spaces.
+   * - ``--title``
+     - string
+     - none
+     - ``title:`` and the ``# heading``. Without it the heading is
+       ``# Header``. Required when LOCATION is a folder.
+   * - ``--tags``
+     - one or more strings
+     - none
+     - Joined as ``tags: a, b``. ``--tags a b`` and ``--tags "a, b"`` are
+       the same.
+   * - ``--type``
+     - string, one of the page types
+     - empty
+     - ``type:``. Case-insensitive. Allowed: the default types plus any
+       ``PAGE_TYPES`` in the nearest ``.backlinks``. Also picks the body
+       template.
+   * - ``--citation``
+     - letters only
+     - ``AMA``
+     - ``<citation class=...>``, uppercased. Only with ``--type quote``;
+       anything else is an error.
+   * - ``--lock`` / ``--no-lock``
+     - flag
+     - ``--no-lock``
+     - ``lock: true`` / ``lock: false``.
+   * - ``--backlink`` / ``--no-backlink``
+     - flag
+     - ``--backlink``
+     - ``backlink: true`` / ``backlink: false``.
+   * - ``--force``
+     - flag
+     - off
+     - Replace an existing file. Without it, an existing file is an error
+       and nothing is written.
+   * - ``-N``, ``--no-open``
+     - flag
+     - off
+     - Don't open the page. Otherwise it opens in ``$VISUAL``, else
+       ``$EDITOR`` (may include options, e.g. ``code -w``), else
+       ``xdg-open``. If the editor can't start, the page is still created,
+       a warning is printed, and the exit code is 0.
+
+The page that call writes:
+
+.. code-block:: text
 
    ---
    title: Luck in Life
    description:
    published: true
-   date: 2026-11-27T17:00:00.123Z
+   date: 2026-12-27T11:38:15.983Z
    tags: writing, luck
    editor: markdown
-   dateCreated: 2026-11-27T17:00:00.123Z
-   id: 4b349cb446a54019842c3a15b3d8a89e
-   backlink: true
-   lock: false
-   type: note
+   dateCreated: 2026-12-27T11:38:15.983Z
+   id: 5ed28e93c0a94811ac762456ae692b26
+   backlink: false
+   lock: true
+   type: quote
    ---
 
-The body depends on ``--type``:
+   # Luck in Life
 
-``quote``
-   A heading, ``> Quote`` and ``<citation class=AMA>Citation</citation>``.
-   ``--citation APA`` changes the class.
-``recipe``
-   A heading, servings and time, then Ingredients, Instructions, Notes and
-   Links, the layout used in ``Recipes/``.
-anything else
-   Just the heading.
+   > Quote
 
-The heading is ``# <title>``, or ``# Header`` without ``--title``.
+   <citation class=APA>Citation</citation>
 
-Other options: ``--lock`` and ``--no-backlink`` (defaults ``lock: false`` and
-``backlink: true``), and ``--force`` to replace an existing file. Without
-``--force``, ``mdpage`` refuses to overwrite.
+Every page gets the same front matter; only ``type:`` differs. ``date`` and
+``dateCreated`` are the current UTC time, and ``id`` is a random
+``uuid4().hex``. The body comes from ``src/mdpage/templates/``:
 
-``--type`` must be one of the page types, including any ``PAGE_TYPES`` in
-your ``.backlinks``. Leave it out and ``type:`` is left empty, so
-``backlinks`` will ask for it later (see :doc:`types`).
+* ``quote.md`` for ``quote``
+* ``recipe.md`` for ``recipe``
+* ``default.md`` (the heading only) for anything else
 
-The page bodies are plain files in ``src/mdpage/templates/``. Edit them to
-change what new pages look like; ``{header}`` and ``{citation}`` are filled
-in.
+Templates are plain text with two placeholders, ``{header}`` and
+``{citation}``; edit them to change new pages.
 
-Search
-------
+All checks run before anything is written, so an error never leaves a
+half-made file. Python entry point:
+``mdpage.new.new_page(location, title, tags, page_type, citation, lock,
+backlink, force) -> Path``.
+
+mdpage search
+-------------
+
+Print a link for every page under a folder that matches all the terms.
 
 .. code-block:: bash
 
    mdpage search Wiki luck skill
 
-This prints a link for every page under ``Wiki`` whose title or tags contain
-*all* the terms, ignoring case. A term can be in the title and another in the
-tags. No matches: no output, and exit code 1.
+Every option:
 
-Titles and tags come from the ``backlinks`` database, not the files, so a
-search is fast however big the wiki is. The catch is that the database is
-only as current as the last ``backlinks`` run (or commit, with the hook). A
-page you just created or retitled won't show up until then.
+.. code-block:: text
 
-To search the page text, ask for it:
+   $ mdpage search Wiki luck -a -t -g -b --root Wiki --db wiki.db
+   [Luck in Life](/SlipBox/luck_in_life.md)
 
-``-b``
-   Page text only. This reads the files, so it is always current and needs
-   no database.
-``-a``
-   Title, tags and page text.
-``-t``, ``-g``
-   Title only, or tags only.
+.. list-table::
+   :header-rows: 1
+   :widths: 24 18 16 42
 
-Flags combine: ``-t -b`` searches titles and text. The ``# Backlinks``
-section is never searched, so a page doesn't match just because a matching
-page links to it. The generated mind map page is skipped, since it names
-every page.
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``LOCATION``
+     - path (required)
+     -
+     - Folder to search, recursively. Hidden folders (``.git``) are skipped.
+   * - ``TERM``
+     - one or more strings (required)
+     -
+     - Case-insensitive. A page matches when every term appears in at least
+       one chosen field; terms can be in different fields.
+   * - ``-t``, ``--title``
+     - flag
+     - see below
+     - Search titles. Read from the database.
+   * - ``-g``, ``--tags``
+     - flag
+     - see below
+     - Search tags. Read from the database.
+   * - ``-b``, ``--body``
+     - flag
+     - off
+     - Search page text. Reads the files, and needs no database. The
+       ``# Backlinks`` section is not searched.
+   * - ``-a``, ``--all``
+     - flag
+     - off
+     - Title, tags and page text. Overrides the other three.
+   * - ``--root``
+     - path
+     - ``ROOT_DIR`` from ``.backlinks``, else LOCATION
+     - The wiki root, ``/`` in the printed links.
+   * - ``--db``
+     - path
+     - ``SQLITE_DB_PATH`` from ``.backlinks``
+     - The ``backlinks`` database. Opened read-only, never created.
+   * - ``--json``
+     - flag
+     - off
+     - Print ``[{"title": ..., "path": ...}, ...]`` instead of links. No
+       match prints ``[]`` (exit 1). Not with ``--paths``.
+   * - ``--paths``
+     - flag
+     - off
+     - Print one wiki path per line instead of links. Not with ``--json``.
 
-The database is found the same way ``backlinks`` finds it: ``--db``, or
-``SQLITE_DB_PATH`` in the nearest ``.backlinks``. Search opens it read-only.
-If there's no database, it says so and stops rather than returning nothing.
+With none of ``-t``, ``-g``, ``-b`` or ``-a``, the search uses titles and tags
+(``-t -g``). Output is one ``[Title](/path.md)`` link per page, sorted by
+title. No match prints nothing and exits 1.
 
-Link
-----
+Titles and tags are only as fresh as the last ``backlinks`` run. A page
+created or retitled since then is found only by ``-b``. If titles or tags are
+searched and there's no database, the command stops with an error; it never
+returns an empty result in that case. The generated mind map page is always
+skipped.
 
-.. code-block:: bash
+Python entry point: ``mdpage.search.search(location, root, terms, fields,
+db_path) -> list[Hit]``, where ``Hit`` has ``path`` and ``title``.
+
+mdpage link
+-----------
+
+Print a ready-to-paste link to one page.
+
+.. code-block:: text
 
    $ mdpage link Wiki/SlipBox/luck_in_life.md
    [Luck in Life](/SlipBox/luck_in_life.md)
 
-Paste the output into another page. The title comes from the page's front
-matter, or its file name if it has none.
+Every option:
 
-The wiki root
--------------
+.. code-block:: text
 
-``search`` and ``link`` print paths from the wiki root, the same ``/`` that
-``backlinks`` uses. They take it from ``--root``, or else from ``ROOT_DIR`` in
-the nearest ``.backlinks``. With neither, ``search`` uses the folder you gave
-it, and ``link`` stops with an error.
+   $ mdpage link Wiki/SlipBox/luck_in_life.md --root Wiki
+   [Luck in Life](/SlipBox/luck_in_life.md)
 
-Reference
----------
+.. list-table::
+   :header-rows: 1
+   :widths: 24 18 16 42
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``MD_FILE``
+     - path to a ``.md`` file (required)
+     -
+     - Must exist and be under the wiki root.
+   * - ``--root``
+     - path
+     - ``ROOT_DIR`` from ``.backlinks``
+     - The wiki root. With no ``--root`` and no ``.backlinks``, it's an
+       error.
+
+The link text is the page's front-matter ``title``, or the file name without
+``.md``. A path with spaces is wrapped as ``</a b.md>``, the same rule
+``backlinks`` uses for backlinks sections (``backlinks.markdown.format_link``).
+
+Python entry point: ``mdpage.link.link_for(md_file, root) -> str``.
+
+Generated reference
+-------------------
+
+``mdpage --help``, generated from the code on every docs build:
 
 .. literalinclude:: _generated/mdpage_help.txt
    :language: text

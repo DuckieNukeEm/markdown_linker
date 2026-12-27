@@ -45,6 +45,8 @@ class Book:
     def _open(self, rel_path: str) -> Optional[Page]:
         if rel_path in self.excluded:
             return None  # generated (the mind map page): never a wiki page
+        if rel_path in self.skipped:
+            return None  # already warned about once this run
         try:
             page = Page.load(rel_path, self.root_dir, self.tag_case)
         except FrontMatterError as exc:
@@ -100,6 +102,12 @@ class Book:
             for page in self.binding.values()
             if wanted is None or page.unique_id in wanted
         }
+
+    def stamp_changed(self, stamp: str) -> None:
+        """Set ``date:`` to ``stamp`` on every page that will be written."""
+        for page in self.binding.values():
+            if page.need_update and not page.locked:
+                page.set_date(stamp)
 
     def save_updates(self, dry_run: bool = False) -> list[str]:
         """Write every page that needs it; return their paths."""
