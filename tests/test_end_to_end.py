@@ -849,3 +849,28 @@ def test_mind_map_page_carries_edit_dates(wiki: Wiki) -> None:
     assert nodes["a"]["updated"] == "2026-10-11T17:12:13.033Z"
     assert nodes["b"]["updated"] is None
     assert nodes["tag:t"]["updated"] == "2026-10-11T17:12:13.033Z"
+
+
+# The clock is frozen in tests/conftest.py.
+STAMP = "2026-12-27T15:04:05.123Z"
+
+
+def test_rewritten_page_gets_new_date_unchanged_page_keeps_old(
+    wiki: Wiki,
+) -> None:
+    old = "date: 2020-01-01T00:00:00.000Z\n"
+    for rel in ("/a.md", "/b.md"):
+        wiki.write(rel, wiki.read(rel).replace("tags: t\n", "tags: t\n" + old))
+    assert wiki.run() == ["/b.md"]
+    assert f"\ndate: {STAMP}\n" in wiki.read("/b.md")
+    assert old in wiki.read("/a.md")
+    assert wiki.tracker()["b"]["edit_date"] == STAMP
+    assert wiki.tracker()["a"]["edit_date"] == "2020-01-01T00:00:00.000Z"
+    assert wiki.run() == []  # nothing rewritten, nothing re-dated
+
+
+def test_locked_page_keeps_its_date(wiki: Wiki) -> None:
+    locked = wiki.read("/b.md").replace("lock: false", "lock: true")
+    wiki.write("/b.md", locked)
+    wiki.run()
+    assert wiki.read("/b.md") == locked
