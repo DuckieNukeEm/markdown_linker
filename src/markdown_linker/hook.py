@@ -7,6 +7,7 @@ import argparse
 import dataclasses
 import logging
 import subprocess
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Optional
@@ -25,7 +26,7 @@ from markdown_linker.settings import (
 from markdown_linker.utils import format_abs_path
 from markdown_linker.utils.paths import wanted_suffixes, wants_html
 
-log = logging.getLogger(__name__)
+log = logging.getLogger("markdown_linker.hook")  # not __main__ under -m
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -131,3 +132,9 @@ def _hook() -> int:
         _git(repo, "add", "--", *(format_abs_path(p, root) for p in written))
         log.info("updated and staged %d page(s)", len(written))
     return 0
+
+
+# The installed hook runs ``python -m markdown_linker.hook`` (tested in a
+# subprocess, which coverage doesn't follow).
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(main())

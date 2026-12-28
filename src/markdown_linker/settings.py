@@ -64,6 +64,12 @@ HOW IT WORKS
   "# Backlinks" section into every page that is linked to.
 
 COMMANDS
+  markdown_linker init [--root DIR] [--db PATH] [--no-hook] [--no-run]
+                       [--force]         write .markdown_linker, install the
+                                         hook, run once over every page
+  markdown_linker hook install [--github-action] [--force]
+                                         the pre-commit hook (or a GitHub
+                                         Action for Wiki.js editor changes)
   markdown_linker [run] [FILES] [flags]  one pass (flags above)
   markdown_linker config get KEY         the value a run would use
   markdown_linker config set KEY=VALUE ... [--in-db]
@@ -130,8 +136,7 @@ MIND MAP
   markdown_linker snippet into Wiki.js Head HTML (see the README).
 
 GIT PRE-COMMIT HOOK
-  printf '#!/bin/sh\\nexec markdown_linker-hook\\n' > .git/hooks/pre-commit
-  chmod +x .git/hooks/pre-commit
+  markdown_linker hook install     (or: markdown_linker init)
   On commit: processes staged pages (deletes and renames included), stages the
   pages it rewrote, and aborts if one of those has unstaged edits.
   Seed a new DB first: markdown_linker --validate-database

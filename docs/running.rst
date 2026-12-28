@@ -7,7 +7,8 @@ records their links in the database, and writes a ``# Backlinks`` section
 into every page that something links to. The code is ``run()`` in
 ``src/markdown_linker/main.py``; the flags are parsed by ``main.cli``.
 
-The other commands are on their own pages: ``config`` in
+The other commands are on their own pages: ``init`` and ``hook install``
+in :doc:`git_hook`, ``config`` in
 :doc:`configuration`, ``snippet`` in :doc:`mind_map`, ``report`` and
 ``move`` in :doc:`maintenance`, the hook in :doc:`git_hook`, and ``mdpage``
 in :doc:`mdpage`. :doc:`commands` lists them all.

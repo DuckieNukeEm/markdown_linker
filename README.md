@@ -36,6 +36,28 @@ Or let the helper script create a `.venv` for you:
 ./install.sh --dev    # also pytest, black, isort, flake8
 ```
 
+## Set up a wiki
+
+In the wiki's folder, inside its git repository:
+
+```bash
+markdown_linker init
+```
+
+That writes `.markdown_linker` at the top of the repository
+(`SQLITE_DB_PATH: .git/markdown_linker.db`, `ROOT_DIR`: this folder), installs
+the git pre-commit hook, and runs once over every page. From then on every commit
+updates backlinks for the pages it touches. `--no-run` skips the first run (to
+preview it with `--dry-run`), `--no-hook` skips the hook, `--force` replaces an
+existing `.markdown_linker` or hook.
+
+- Hook only: `markdown_linker hook install`.
+- With the [pre-commit](https://pre-commit.com) framework: use the
+  `markdown-linker` hook from this repository (`.pre-commit-hooks.yaml`).
+- Pages edited in the Wiki.js editor never pass through your hook:
+  `markdown_linker hook install --github-action` writes a workflow that
+  rebuilds backlinks on every push and commits the result back.
+
 ## Usage
 
 ```bash
@@ -67,6 +89,8 @@ Or let the helper script create a `.venv` for you:
 
 | Command | What it does |
 |---|---|
+| `markdown_linker init` | Write `.markdown_linker`, install the hook, run once. |
+| `markdown_linker hook install [--github-action]` | Install the pre-commit hook, or the GitHub Action. |
 | `markdown_linker config set KEY=VALUE ... [--in-db]` | Write settings to `.markdown_linker` (created if missing; needs `SQLITE_DB_PATH`), or the database's `config` table with `--in-db`. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
 | `markdown_linker config unset KEY ... [--in-db]` | Remove settings. |
 | `markdown_linker config get KEY` | Print the value a run would use. |
@@ -92,6 +116,12 @@ HOW IT WORKS
   "# Backlinks" section into every page that is linked to.
 
 COMMANDS
+  markdown_linker init [--root DIR] [--db PATH] [--no-hook] [--no-run]
+                       [--force]         write .markdown_linker, install the
+                                         hook, run once over every page
+  markdown_linker hook install [--github-action] [--force]
+                                         the pre-commit hook (or a GitHub
+                                         Action for Wiki.js editor changes)
   markdown_linker [run] [FILES] [flags]  one pass (flags above)
   markdown_linker config get KEY         the value a run would use
   markdown_linker config set KEY=VALUE ... [--in-db]
@@ -159,8 +189,7 @@ MIND MAP
   markdown_linker snippet into Wiki.js Head HTML (see the README).
 
 GIT PRE-COMMIT HOOK
-  printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
-  chmod +x .git/hooks/pre-commit
+  markdown_linker hook install     (or: markdown_linker init)
   On commit: processes staged pages (deletes and renames included), stages the
   pages it rewrote, and aborts if one of those has unstaged edits.
   Seed a new DB first: markdown_linker --validate-database

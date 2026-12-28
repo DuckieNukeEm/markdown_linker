@@ -12,6 +12,10 @@ table (type, default, meaning) and more examples.
 
    * - Command
      - What it does
+   * - :ref:`markdown_linker init <cmd-init>`
+     - Write ``.markdown_linker``, install the hook, run once.
+   * - :ref:`markdown_linker hook install <cmd-hook-install>`
+     - Install the pre-commit hook, or the GitHub Action.
    * - :ref:`markdown_linker [run] [FILES] <cmd-run>`
      - Read pages, record their links, write ``# Backlinks`` sections.
    * - :ref:`markdown_linker config <cmd-config>`
@@ -36,6 +40,58 @@ Exit codes for every ``markdown_linker`` command are in :ref:`running
 
 markdown_linker
 ---------------
+
+.. _cmd-init:
+
+init
+~~~~
+
+Set up a wiki in one step: write ``.markdown_linker`` (at the top of the
+git repository, else here), install the pre-commit hook, then run
+``--validate-database``. It refuses to replace an existing
+``.markdown_linker`` or someone else's hook without ``--force``.
+
+.. code-block:: bash
+
+   markdown_linker init
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker init --root wiki --db /srv/wiki.db --no-hook --no-run --force
+
+Full table: :doc:`git_hook`.
+
+.. literalinclude:: _generated/cmd_init.txt
+   :language: text
+
+.. _cmd-hook-install:
+
+hook install
+~~~~~~~~~~~~
+
+Write the pre-commit hook (it runs this Python by absolute path), or with
+``--github-action`` a workflow that rebuilds backlinks on every push, for
+pages edited in the Wiki.js editor.
+
+.. code-block:: bash
+
+   markdown_linker hook install
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker hook install --github-action --force
+
+Full table: :doc:`git_hook`.
+
+.. literalinclude:: _generated/cmd_hook_cmd.txt
+   :language: text
+
+.. literalinclude:: _generated/cmd_hook_install.txt
+   :language: text
 
 .. _cmd-run:
 
@@ -177,14 +233,16 @@ Full table: :doc:`maintenance`.
 markdown_linker-hook
 --------------------
 
-Run from ``.git/hooks/pre-commit``. Processes the staged pages (deletes and
-renames too) and stages the pages it rewrote. All other settings come from
+Run from ``.git/hooks/pre-commit`` (installed by ``init`` or
+``hook install``), or by the pre-commit framework through
+``.pre-commit-hooks.yaml``. Processes the staged pages (deletes and renames
+too) and stages the pages it rewrote. All other settings come from
 ``.markdown_linker`` or the database.
 
 .. code-block:: bash
 
-   printf '#!/bin/sh\nexec markdown_linker-hook -q\n' > .git/hooks/pre-commit
-   chmod +x .git/hooks/pre-commit
+   markdown_linker hook install
+   markdown_linker-hook -q          # what the hook runs; by hand, for a test
 
 Full table: :doc:`git_hook`.
 

@@ -20,6 +20,13 @@ from markdown_linker.book import Book, DuplicateIdError
 from markdown_linker.dry_run import DryRunReport, fill_report
 from markdown_linker.dry_run import render as render_report
 from markdown_linker.dry_run import snapshot
+from markdown_linker.install import (
+    InstallError,
+    git_top,
+    install_action,
+    install_hook,
+    write_dotfile,
+)
 from markdown_linker.mind_map import wikijs_snippet, write_mind_map
 from markdown_linker.move import MoveError, apply_move, plan_move
 from markdown_linker.page_type import (
@@ -531,8 +538,88 @@ def _snippet_cli(argv: Sequence[str]) -> int:
     return 0
 
 
+def _init_cli(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markdown_linker init",
+        description=f"Set up a wiki: write {DOTFILE} (at the top of the git "
+        "repository, else here), install the pre-commit hook, and run once "
+        "over every page.",
+    )
+    parser.add_argument(
+        "--root", default=".", help="wiki root (default: this folder)"
+    )
+    parser.add_argument(
+        "--db",
+        help="database path (default: .git/markdown_linker.db, or "
+        "markdown_linker.db outside git)",
+    )
+    parser.add_argument("--no-hook", action="store_true", help="no git hook")
+    parser.add_argument("--no-run", action="store_true", help="no first run")
+    parser.add_argument(
+        "--force", action="store_true", help=f"replace {DOTFILE} and the hook"
+    )
+    args = parser.parse_args(argv)
+    setup_logging(False)
+    top = git_top(Path.cwd())
+    root = Path(args.root).resolve()
+    db = Path(args.db).resolve() if args.db else None
+    try:
+        written = write_dotfile(top or Path.cwd(), root, db, args.force)
+        if args.no_hook:
+            pass
+        elif top is None:
+            log.warning("not a git repository: no hook installed")
+        else:
+            install_hook(top, args.force)
+    except InstallError as exc:
+        log.error("%s", exc)
+        return 1
+    if args.no_run:
+        return 0
+    db_path = (top or Path.cwd()) / written[DB_KEY]
+    return cli(
+        ["--validate-database", "--root", str(root), "--db", str(db_path)]
+    )
+
+
+def _hook_cli(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="markdown_linker hook",
+        description="Install the git pre-commit hook, or a GitHub Action.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    install = sub.add_parser(
+        "install", help="write .git/hooks/pre-commit (or the GitHub Action)"
+    )
+    install.add_argument(
+        "--github-action",
+        action="store_true",
+        help="write .github/workflows/markdown_linker.yml instead: rebuild "
+        "backlinks on every push, for edits made in the Wiki.js editor",
+    )
+    install.add_argument(
+        "--force", action="store_true", help="replace a file in the way"
+    )
+    args = parser.parse_args(argv)
+    setup_logging(False)
+    top = git_top(Path.cwd())
+    try:
+        if top is None:
+            raise InstallError("not a git repository")
+        if args.github_action:
+            install_action(top, args.force)
+        else:
+            install_hook(top, args.force)
+    except InstallError as exc:
+        log.error("%s", exc)
+        return 1
+    return 0
+
+
 # ``markdown_linker <command> ...``; page arguments are .md paths, so no clash.
 COMMANDS = {
+    "init": _init_cli,
+    "hook": _hook_cli,
     "config": _config_cli,
     "snippet": _snippet_cli,
     "report": _report_cli,

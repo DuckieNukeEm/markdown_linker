@@ -53,6 +53,9 @@ def _help(cli, argv: list[str]) -> str:
 os.environ["COLUMNS"] = "80"  # argparse wraps to the terminal; keep it fixed
 for name, cli, argv in [
     ("run", main.cli, []),
+    ("init", main.cli, ["init"]),
+    ("hook_cmd", main.cli, ["hook"]),
+    ("hook_install", main.cli, ["hook", "install"]),
     ("config", main.cli, ["config"]),
     ("config_set", main.cli, ["config", "set"]),
     ("config_unset", main.cli, ["config", "unset"]),

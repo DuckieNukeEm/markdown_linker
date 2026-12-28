@@ -1,0 +1,15 @@
+# For the pre-commit framework (https://pre-commit.com). In your wiki's
+# .pre-commit-config.yaml:
+#   - repo: https://github.com/DuckieNukeEm/markdown_linker
+#     rev: <tag or commit>
+#     hooks:
+#       - id: markdown-linker
+- id: markdown-linker
+  name: markdown_linker
+  description: Update backlinks for the staged pages, and stage the pages it rewrites.
+  entry: markdown_linker-hook
+  language: python
+  pass_filenames: false
+  # Not files: a commit that only deletes pages must run it too; the hook
+  # itself returns at once when no wiki page is staged.
+  always_run: true

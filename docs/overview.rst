@@ -28,6 +28,12 @@ Commands
    * - Command
      - What it does
      - Page
+   * - ``markdown_linker init``
+     - Write ``.markdown_linker``, install the hook, run once.
+     - :doc:`git_hook`
+   * - ``markdown_linker hook install [--github-action]``
+     - Install the pre-commit hook, or a GitHub Action for Wiki.js edits.
+     - :doc:`git_hook`
    * - ``markdown_linker [run] [FILES]``
      - Read pages, write backlinks sections, update the database.
      - :doc:`running`
@@ -84,6 +90,8 @@ I want to…
      - :doc:`types`
    * - update backlinks on every commit
      - :doc:`git_hook`
+   * - update backlinks for pages edited in Wiki.js
+     - :doc:`git_hook` (Edits made in Wiki.js)
    * - move or rename a page
      - :doc:`maintenance` (``move``)
    * - delete a page
@@ -153,8 +161,8 @@ markdown_linker
      - :doc:`running`
 
 
-markdown_linker config / snippet / report / move / hook
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+markdown_linker init / hook / config / snippet / report / move
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -174,6 +182,11 @@ markdown_linker config / snippet / report / move / hook
      - :doc:`maintenance`
    * - ``move OLD NEW``, ``--root``, ``--db``, ``--dry-run``, ``-q``, ``-h``
      - :doc:`maintenance`
+   * - ``init``, ``--root``, ``--db``, ``--no-hook``, ``--no-run``,
+       ``--force``, ``-h``
+     - :doc:`git_hook`
+   * - ``hook install``, ``--github-action``, ``--force``, ``-h``
+     - :doc:`git_hook`
    * - ``markdown_linker-hook -q``, ``-h``
      - :doc:`git_hook`
 

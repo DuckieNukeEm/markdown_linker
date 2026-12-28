@@ -1,0 +1,36 @@
+# Written by `markdown_linker hook install --github-action`.
+# On every push (Wiki.js git sync included), rebuild the backlinks from the
+# pages on a throw-away database and commit the result back. A push made
+# with GITHUB_TOKEN doesn't start another run, so this can't loop.
+name: markdown_linker
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: markdown_linker-${{ github.ref }}
+
+jobs:
+  link:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install markdown_linker
+        run: pip install "git+https://github.com/DuckieNukeEm/markdown_linker"
+      - name: Update backlinks
+        run: markdown_linker --validate-database --db "$RUNNER_TEMP/markdown_linker.db"
+      - name: Commit changes
+        run: |
+          git config user.name "markdown_linker"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || {
+            git commit -m "markdown_linker: update backlinks"
+            git push
+          }

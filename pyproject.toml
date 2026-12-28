@@ -37,7 +37,7 @@ where = ["src"]
 include = ["markdown_linker*", "mdpage*"]
 
 [tool.setuptools.package-data]
-markdown_linker = ["mind_map/*.html"]
+markdown_linker = ["mind_map/*.html", "templates/*.yml"]
 mdpage = ["templates/*.md"]
 
 [tool.pytest.ini_options]

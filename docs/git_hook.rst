@@ -9,17 +9,28 @@ is ``src/markdown_linker/hook.py``.
 Example
 -------
 
-Install it in the wiki's repository and seed the database once:
+Set up the wiki's repository: write ``.markdown_linker``, install the hook,
+and seed the database, in one command:
 
 .. code-block:: bash
 
-   printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
-   chmod +x .git/hooks/pre-commit
-   markdown_linker --validate-database
+   markdown_linker init
 
-``markdown_linker-hook`` must be on ``PATH`` when git runs (activate the
-venv, or write the full path, e.g. ``/opt/ml/.venv/bin/markdown_linker-hook``,
-into the hook).
+Or install just the hook, when ``.markdown_linker`` and the database
+already exist:
+
+.. code-block:: bash
+
+   markdown_linker hook install
+
+The hook it writes runs the Python that installed it, by absolute path, so
+the virtualenv doesn't need to be active when git runs:
+
+.. code-block:: sh
+
+   #!/bin/sh
+   # installed by markdown_linker hook install
+   exec "/opt/ml/.venv/bin/python" -m markdown_linker.hook "$@"
 
 Then commit as usual. ``delta.md`` links to ``beta.md``:
 
@@ -41,9 +52,104 @@ Then commit as usual. ``delta.md`` links to ``beta.md``:
 Every option
 ------------
 
+markdown_linker init
+~~~~~~~~~~~~~~~~~~~~
+
 .. code-block:: bash
 
-   printf '#!/bin/sh\nexec markdown_linker-hook -q\n' > .git/hooks/pre-commit
+   markdown_linker init --root wiki --db /srv/wiki.db --no-hook --no-run --force
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 14 22 42
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``--root``
+     - path
+     - ``.``
+     - Wiki root, from the current folder. Written relative to
+       ``.markdown_linker``'s folder.
+   * - ``--db``
+     - path
+     - ``.git/markdown_linker.db`` (``markdown_linker.db`` outside git)
+     - Database path, from the current folder. Written relative to
+       ``.markdown_linker``'s folder when it's inside it, else absolute.
+   * - ``--no-hook``
+     - flag
+     - off
+     - Don't install the pre-commit hook.
+   * - ``--no-run``
+     - flag
+     - off
+     - Don't run over every page afterwards.
+   * - ``--force``
+     - flag
+     - off
+     - Replace an existing ``.markdown_linker`` and a pre-commit hook that
+       markdown_linker didn't write.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+What ``init`` does, in order:
+
+1. Writes ``.markdown_linker`` with ``SQLITE_DB_PATH`` and ``ROOT_DIR``, at
+   the top of the git repository (so the hook finds it), or in the current
+   folder outside git. An existing one is left alone, with exit code 1,
+   unless ``--force``.
+2. Installs the hook (below). Outside git it warns and skips this.
+3. Runs ``markdown_linker --validate-database`` and returns its exit code.
+   If the run fails (two pages sharing an ``id``, say), the setup is kept:
+   fix the problem and run ``markdown_linker --validate-database``.
+
+markdown_linker hook install
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. code-block:: bash
+
+   markdown_linker hook install --force
+   markdown_linker hook install --github-action --force
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 14 14 50
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``--github-action``
+     - flag
+     - off
+     - Write ``.github/workflows/markdown_linker.yml`` instead of the local
+       hook. See `Edits made in Wiki.js`_.
+   * - ``--force``
+     - flag
+     - off
+     - Replace a file in the way. Without it, a pre-commit hook markdown_linker
+       didn't write (no marker comment), or any existing workflow file, is
+       left alone with exit code 1. Its own hook is always replaced.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+The hook goes where git looks for it: ``.git/hooks/pre-commit``, or under
+``core.hooksPath`` when that's set. Outside a git repository the command
+exits 1.
+
+markdown_linker-hook
+~~~~~~~~~~~~~~~~~~~~
+
+What the installed hook runs. To pass ``-q``, edit the hook's last line:
+
+.. code-block:: sh
+
+   exec "/opt/ml/.venv/bin/python" -m markdown_linker.hook -q "$@"
 
 .. list-table::
    :header-rows: 1
@@ -111,6 +217,52 @@ Exit  Cause, with the message
 3     ``TYPE_CHECK`` is on and a staged page has no ``type:``. Fix the
       page, set ``DEFAULT_TYPE``, or turn ``TYPE_CHECK`` off (:doc:`types`).
 ====  ========================================================================
+
+The pre-commit framework
+------------------------
+
+If the wiki already uses `pre-commit <https://pre-commit.com>`_, add this
+to its ``.pre-commit-config.yaml`` instead of installing the hook:
+
+.. code-block:: yaml
+
+   repos:
+     - repo: https://github.com/DuckieNukeEm/markdown_linker
+       rev: main          # better: a tag or commit
+       hooks:
+         - id: markdown-linker
+
+The entry is ``.pre-commit-hooks.yaml`` in this repository. It runs
+``markdown_linker-hook`` once per commit (not per file), on every commit:
+the framework's file filter would miss commits that only delete pages. The
+hook returns at once when no wiki page is staged. Seed the database first with
+``markdown_linker --validate-database``.
+
+Edits made in Wiki.js
+---------------------
+
+The hook only sees commits made on your machine. Pages edited in the Wiki.js
+editor reach git through Wiki.js's own git sync, so no hook runs. For those,
+install a GitHub Action:
+
+.. code-block:: text
+
+   $ markdown_linker hook install --github-action
+   INFO markdown_linker.install: wrote /srv/wiki/.github/workflows/markdown_linker.yml; commit and push it to turn it on
+
+On every push it:
+
+1. checks the repository out and installs markdown_linker from GitHub;
+2. runs ``markdown_linker --validate-database`` on a throw-away database
+   (``$RUNNER_TEMP``), so the result depends only on the pages;
+3. commits any rewritten pages as ``markdown_linker: update backlinks`` and
+   pushes. Wiki.js pulls them on its next sync.
+
+A push made by the action doesn't start another run, and a run that changes
+nothing commits nothing. It needs ``.markdown_linker`` committed (for
+``ROOT_DIR`` and the other settings). With ``TYPE_CHECK: true`` and no
+``DEFAULT_TYPE``, an untyped page makes the run fail (exit 3) and nothing is
+committed. Edit the workflow file to pin a version or change the Python.
 
 To commit once without the hook:
 

@@ -11,7 +11,10 @@ Code map
 Module             What it does
 =================  ==========================================================
 ``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI
-                   and its ``report``/``move`` subcommands.
+                   and its subcommands (``init``, ``hook``, ``config``,
+                   ``snippet``, ``report``, ``move``).
+``install.py``     ``init`` and ``hook install``: write ``.markdown_linker``,
+                   the hook, the GitHub Action (``templates/``).
 ``settings.py``    Where settings come from, key checks, ``config``
                    set/unset/show, the help text.
 ``hook.py``        ``markdown_linker-hook``, the git pre-commit hook.
