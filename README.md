@@ -105,6 +105,7 @@ existing `.markdown_linker` or hook.
 | `markdown_linker move OLD NEW` | Move a page and rewrite every link to it. |
 | `markdown_linker delete PAGE [--unlink]` | Delete a page; list the links to it, or turn them into text. |
 | `markdown_linker mentions [--fix] [--min-length N]` | List (or link) other pages' titles written but not linked. |
+| `markdown_linker export [--format json\|dot\|graphml\|html] [-o FILE]` | Write the mind map graph to a file: data, Graphviz, GraphML, or a standalone viewer. |
 
 Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`snippet`), `--MINDMAP_PAGE_LOC` (`--mindmap-page-loc`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
 
@@ -146,6 +147,8 @@ COMMANDS
                                          the links to it
   markdown_linker mentions [--fix] [--min-length N]
                                          titles written but not linked
+  markdown_linker export [--format json|dot|graphml|html] [-o FILE]
+                                         the mind map graph as a file
   FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
   (/notes/a.md).
 
@@ -258,6 +261,9 @@ A backlinks section looks like this and is kept sorted by title:
 | `lock: true` | The page is read-only: the tool never writes to it. Its own links still create backlinks in other pages. A locked page missing `id`, `backlink` or `lock` is skipped with a warning. |
 
 ## Mind map in Wiki.js
+
+Without Wiki.js, `markdown_linker export --format html -o mind_map.html` writes the
+same viewer and data to one file (also `json`, `dot`, `graphml`; see `docs/mind_map.rst`).
 
 1. Choose where the page goes, relative to the wiki root:
    `markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md`, or put

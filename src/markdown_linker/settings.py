@@ -98,6 +98,8 @@ COMMANDS
                                          the links to it
   markdown_linker mentions [--fix] [--min-length N]
                                          titles written but not linked
+  markdown_linker export [--format json|dot|graphml|html] [-o FILE]
+                                         the mind map graph as a file
   FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
   (/notes/a.md).
 

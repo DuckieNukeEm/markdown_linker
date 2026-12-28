@@ -42,6 +42,8 @@ Module             What it does
                    linked.
 ``titles.py``      ``PROPAGATE_TITLES``: retitle links to a renamed page.
 ``tag_pages.py``   ``TAG_PAGES_DIR``: write and clean up tag pages.
+``export.py``      ``markdown_linker export``: the mind map graph as json,
+                   dot, graphml or a standalone html page.
 ``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
 ``utils/``         Path helpers, and ``resolve_link``: turns any link as
                    written into a wiki path (``build_index`` for
@@ -186,6 +188,6 @@ Building these docs
    .venv/bin/python -m pip install -e ".[docs]"
    .venv/bin/python -m sphinx -W -b html docs docs/_build/html
 
-The command reference in :doc:`configuration` is generated from the code on
-every build. The pages are written by hand, so update them when behaviour
+The ``-h`` output in :doc:`commands`, :doc:`running`, :doc:`git_hook` and
+:doc:`mdpage` is generated from the code on every build (``docs/conf.py``). The pages are written by hand, so update them when behaviour
 changes.

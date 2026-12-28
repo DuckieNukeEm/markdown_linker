@@ -14,7 +14,8 @@ What it does
 any folder) cross-linked. When page A links to page B, B gets a
 ``# Backlinks`` section listing A. Link state lives in a SQLite database, so
 it also reports broken links, moves and deletes pages safely, finds titles
-written but not linked, writes tag pages, and draws a mind map.
+written but not linked, writes tag pages, and draws a mind map (in Wiki.js,
+or exported to a file).
 ``mdpage`` makes, finds and links pages.
 
 .. _Wiki.js: https://js.wiki
@@ -60,6 +61,9 @@ Commands
    * - ``markdown_linker mentions``
      - List (or ``--fix``) other pages' titles written but not linked.
      - :doc:`maintenance`
+   * - ``markdown_linker export``
+     - Write the mind map graph as json, dot, graphml or standalone html.
+     - :doc:`mind_map`
    * - ``markdown_linker-hook``
      - Git pre-commit hook.
      - :doc:`git_hook`
@@ -120,6 +124,8 @@ I want to…
      - :doc:`maintenance` (``report``)
    * - draw the wiki as a graph in Wiki.js
      - :doc:`mind_map`
+   * - see the graph without Wiki.js, or in Gephi / Graphviz
+     - :doc:`mind_map` (Export)
    * - create a page from a template
      - :doc:`mdpage` (``new``)
    * - search pages, or script a search (JSON)
@@ -181,8 +187,8 @@ markdown_linker
      - :doc:`running`
 
 
-markdown_linker init / hook / config / snippet / report / move / delete / mentions
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+markdown_linker init / hook / config / snippet / report / move / delete / mentions / export
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -208,6 +214,8 @@ markdown_linker init / hook / config / snippet / report / move / delete / mentio
    * - ``mentions``, ``--fix``, ``--min-length``, ``--root``, ``--db``,
        ``-q``, ``-h``
      - :doc:`maintenance`
+   * - ``export``, ``--format``, ``-o`` / ``--output``, ``--db``, ``-h``
+     - :doc:`mind_map`
    * - ``init``, ``--root``, ``--db``, ``--no-hook``, ``--no-run``,
        ``--force``, ``-h``
      - :doc:`git_hook`

@@ -30,6 +30,8 @@ table (type, default, meaning) and more examples.
      - Delete a page; list, or unlink, the links to it.
    * - :ref:`markdown_linker mentions <cmd-mentions>`
      - List (or link) other pages' titles written but not linked.
+   * - :ref:`markdown_linker export <cmd-export>`
+     - Write the mind map graph as json, dot, graphml or standalone html.
    * - :ref:`markdown_linker-hook <cmd-hook>`
      - Git pre-commit hook: run on the staged pages.
    * - :ref:`mdpage new <cmd-mdpage-new>`
@@ -286,6 +288,29 @@ Every option:
 Full table: :doc:`maintenance`.
 
 .. literalinclude:: _generated/cmd_mentions.txt
+   :language: text
+
+.. _cmd-export:
+
+export
+~~~~~~
+
+Write the mind map graph (pages, links, tags) to a file. Reads the database
+only.
+
+.. code-block:: bash
+
+   markdown_linker export --format html -o mind_map.html
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker export --format graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+
+Full table: :doc:`mind_map` (Export).
+
+.. literalinclude:: _generated/cmd_export.txt
    :language: text
 
 .. _cmd-hook:

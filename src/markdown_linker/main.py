@@ -665,12 +665,11 @@ def _hook_cli(argv: Sequence[str]) -> int:
     return 0
 
 
-def _page_command(name: str) -> Callable[[Sequence[str]], int]:
-    """A page_cli command; page_cli imports this module, so load it late."""
+def _late(module: str, name: str) -> Callable[[Sequence[str]], int]:
+    """A command in ``module``, which imports this one: load it late."""
 
     def command(argv: Sequence[str]) -> int:
-        cli_module = import_module("markdown_linker.page_cli")
-        return getattr(cli_module, name)(argv)
+        return getattr(import_module(f"markdown_linker.{module}"), name)(argv)
 
     return command
 
@@ -682,9 +681,10 @@ COMMANDS = {
     "config": _config_cli,
     "snippet": _snippet_cli,
     "report": _report_cli,
-    "move": _page_command("move_cli"),
-    "delete": _page_command("delete_cli"),
-    "mentions": _page_command("mentions_cli"),
+    "move": _late("page_cli", "move_cli"),
+    "delete": _late("page_cli", "delete_cli"),
+    "mentions": _late("page_cli", "mentions_cli"),
+    "export": _late("export", "cli"),
 }
 REMOVED_FLAGS = {
     "--config": "markdown_linker config set --in-db KEY=VALUE",

@@ -10,6 +10,9 @@ them, and their tags. It has two halves:
    (``src/markdown_linker/mind_map/wikijs_head.html``). It has to live in
    Wiki.js because Wiki.js strips ``<script>`` from page content.
 
+Without Wiki.js, ``markdown_linker export`` writes the same graph to a file:
+a standalone HTML viewer, JSON, Graphviz or GraphML (see `Export`_).
+
 Example
 -------
 
@@ -155,7 +158,7 @@ The data comes from the ``mind_map`` view in the database (:doc:`internals`).
 Using the viewer
 ----------------
 
-Three views, each with its own address:
+Three views, at four addresses (Pages also comes with tags hidden):
 
 ===========================  ==================================================
 Address                      View
@@ -195,6 +198,70 @@ are always out of range; the row shows how many. Run ``markdown_linker
 
 The viewer loads vis-network 9.1.9 from jsDelivr, and only on a page that
 has the JSON block.
+
+Export
+------
+
+``markdown_linker export`` writes the graph to a file, for use outside
+Wiki.js. It reads the database only (a copy in memory, so the file is never
+changed). Code: ``src/markdown_linker/export.py``.
+
+.. code-block:: text
+
+   $ markdown_linker export --format html -o mind_map.html
+   $ markdown_linker export --format dot | dot -Tsvg > mind_map.svg
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker export --format graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 16 24 40
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``--format``
+     - ``json``, ``dot``, ``graphml`` or ``html``
+     - ``json``
+     - What to write; see the table below.
+   * - ``-o``, ``--output``
+     - path
+     - stdout
+     - Write to this file. Missing folders are created; an existing file
+       is replaced.
+   * - ``--db``
+     - path
+     - ``SQLITE_DB_PATH``
+     - The database to read. If it doesn't exist, that's an error (exit 1,
+       "run markdown_linker first"), and nothing is created.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+=============  =================================================================
+Format         What you get
+=============  =================================================================
+``json``       The graph as the mind map page holds it: ``nodes`` (pages and
+               tags, as in `The page format`_) and ``edges``.
+``dot``        A Graphviz ``digraph``: page nodes labelled by title (plus a
+               ``type`` attribute), tag nodes as boxes, tag edges dashed.
+``graphml``    GraphML for Gephi, yEd or Cytoscape. Node data keys ``label``,
+               ``kind``, ``type``, ``path``; edge key ``kind``.
+``html``       One page with the viewer from `Using the viewer`_ and the data.
+               Open it in a browser. It loads vis-network from jsDelivr, so it
+               needs internet; double-clicking a page opens its Wiki.js path,
+               which only works when served from the wiki.
+=============  =================================================================
+
+Exit codes: 0 (written), 1 (no database path, or the database doesn't
+exist), 2 (bad arguments). Python: ``markdown_linker.export.read_graph(db_path)``
+and ``render(graph, fmt)``.
 
 Troubleshooting
 ---------------
