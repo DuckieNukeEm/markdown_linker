@@ -6,6 +6,9 @@ The command-line reference is generated from the parsers on every build, so
 it always matches the code.
 """
 
+import contextlib
+import io
+import os
 import sys
 from pathlib import Path
 
@@ -34,6 +37,31 @@ GENERATED.mkdir(exist_ok=True)
 (GENERATED / "help.txt").write_text(main._parser().format_help())
 (GENERATED / "hook_help.txt").write_text(hook._parser().format_usage())
 (GENERATED / "mdpage_help.txt").write_text(mdpage_cli._parser().format_help())
+
+
+def _help(cli, argv: list[str]) -> str:
+    """The ``-h`` text of a command or subcommand, options only."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        try:
+            cli(argv + ["-h"])
+        except SystemExit:
+            pass
+    return out.getvalue().split("\n\nHOW IT WORKS")[0]  # drop the long epilog
+
+
+os.environ["COLUMNS"] = "80"  # argparse wraps to the terminal; keep it fixed
+for name, cli, argv in [
+    ("run", main.cli, []),
+    ("report", main.cli, ["report"]),
+    ("move", main.cli, ["move"]),
+    ("hook", hook._parser().parse_args, []),
+    ("mdpage", mdpage_cli._parser().parse_args, []),
+    ("mdpage_new", mdpage_cli._parser().parse_args, ["new"]),
+    ("mdpage_search", mdpage_cli._parser().parse_args, ["search"]),
+    ("mdpage_link", mdpage_cli._parser().parse_args, ["link"]),
+]:
+    (GENERATED / f"cmd_{name}.txt").write_text(_help(cli, argv))
 # One line, for ``.. include:: _generated/default_types.txt`` in a sentence.
 (GENERATED / "default_types.txt").write_text(
     ", ".join(f"``{t}``" for t in DEFAULT_PAGE_TYPES) + "\n"

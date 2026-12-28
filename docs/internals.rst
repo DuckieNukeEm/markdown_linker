@@ -52,8 +52,9 @@ The pipeline
 ``run()`` does this, in this order, inside one database transaction:
 
 1. Record this run's inputs in ``config`` under ``LAST_RUN``.
-2. Pick the pages (``select_files``), open them (``book.populate``), and stop
-   if two share an id (``book.check_ids``).
+2. Pick the pages (``select_files``), open them (``book.populate``, which
+   also resolves every link through ``resolve_link``), and stop if two
+   share an id (``book.check_ids``).
 3. Check page types (``_check_types``). It can stop the run, which is why it
    comes before anything is written.
 4. With ``--validate-database``, forget pages that are gone from disk.

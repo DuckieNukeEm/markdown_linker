@@ -56,6 +56,7 @@ the Python entry point.
 
    overview
    quickstart
+   commands
 
 .. toctree::
    :maxdepth: 2

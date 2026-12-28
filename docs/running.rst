@@ -241,6 +241,8 @@ If any page was skipped, a WARNING follows (shown even with ``-q``):
 
 Logs go to stderr. The dry-run report goes to stdout.
 
+.. _storing-settings:
+
 Storing settings
 ----------------
 
@@ -261,6 +263,8 @@ without a run. Each value is checked first; a bad one stores nothing.
    INFO markdown_linker.settings: deleted DEFAULT_TYPE
 
 Every key and its type are in :doc:`configuration`.
+
+.. _exit-codes:
 
 Exit codes
 ----------

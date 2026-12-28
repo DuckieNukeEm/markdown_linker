@@ -5,6 +5,8 @@ The map of these docs: what's installed, which page answers which
 question, and where every option is defined. Read this first, then go
 straight to the page you need.
 
+Every command and subcommand on one page: :doc:`commands`.
+
 What it does
 ------------
 
