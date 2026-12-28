@@ -13,7 +13,8 @@ What it does
 ``markdown_linker`` keeps a folder of markdown pages (a `Wiki.js`_ wiki, or
 any folder) cross-linked. When page A links to page B, B gets a
 ``# Backlinks`` section listing A. Link state lives in a SQLite database, so
-it also reports broken links, moves pages safely, and draws a mind map.
+it also reports broken links, moves and deletes pages safely, finds titles
+written but not linked, writes tag pages, and draws a mind map.
 ``mdpage`` makes, finds and links pages.
 
 .. _Wiki.js: https://js.wiki
@@ -52,6 +53,12 @@ Commands
      - :doc:`maintenance`
    * - ``markdown_linker move OLD NEW``
      - Move a page and rewrite links to it.
+     - :doc:`maintenance`
+   * - ``markdown_linker delete PAGE``
+     - Delete a page; list, or ``--unlink``, the links to it.
+     - :doc:`maintenance`
+   * - ``markdown_linker mentions``
+     - List (or ``--fix``) other pages' titles written but not linked.
      - :doc:`maintenance`
    * - ``markdown_linker-hook``
      - Git pre-commit hook.
@@ -94,8 +101,17 @@ I want to…
      - :doc:`git_hook` (Edits made in Wiki.js)
    * - move or rename a page
      - :doc:`maintenance` (``move``)
-   * - delete a page
-     - :doc:`concepts` (Moving and deleting pages)
+   * - delete a page, and unlink the links to it
+     - :doc:`maintenance` (``delete``)
+   * - link pages whose titles I wrote but didn't link
+     - :doc:`maintenance` (``mentions``)
+   * - rename link text when a page's title changes
+     - :doc:`configuration` (``PROPAGATE_TITLES``)
+   * - show where each backlink comes from, or group backlinks by type
+     - :doc:`configuration` (``BACKLINK_CONTEXT``,
+       ``BACKLINK_GROUP_BY_TYPE``)
+   * - get a page per tag
+     - :doc:`configuration` (``TAG_PAGES_DIR``)
    * - fail a CI job on broken links (``report --fail-on``)
      - :doc:`maintenance` (``report``)
    * - use my own templates for new pages
@@ -165,8 +181,8 @@ markdown_linker
      - :doc:`running`
 
 
-markdown_linker init / hook / config / snippet / report / move
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+markdown_linker init / hook / config / snippet / report / move / delete / mentions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -185,6 +201,12 @@ markdown_linker init / hook / config / snippet / report / move
    * - ``report --db``, ``--json``, ``--fail-on``, ``--refresh``, ``-h``
      - :doc:`maintenance`
    * - ``move OLD NEW``, ``--root``, ``--db``, ``--dry-run``, ``-q``, ``-h``
+     - :doc:`maintenance`
+   * - ``delete PAGE``, ``--unlink``, ``--root``, ``--db``, ``--dry-run``,
+       ``-q``, ``-h``
+     - :doc:`maintenance`
+   * - ``mentions``, ``--fix``, ``--min-length``, ``--root``, ``--db``,
+       ``-q``, ``-h``
      - :doc:`maintenance`
    * - ``init``, ``--root``, ``--db``, ``--no-hook``, ``--no-run``,
        ``--force``, ``-h``
@@ -257,6 +279,18 @@ Settings (``.markdown_linker`` keys)
    * - ``TEMPLATES_DIR``
      - none (``mdpage new`` only)
      - :ref:`cfg-templates-dir`
+   * - ``PROPAGATE_TITLES``
+     - none
+     - :ref:`cfg-propagate-titles`
+   * - ``BACKLINK_CONTEXT``
+     - none
+     - :ref:`cfg-backlink-context`
+   * - ``BACKLINK_GROUP_BY_TYPE``
+     - none
+     - :ref:`cfg-backlink-group-by-type`
+   * - ``TAG_PAGES_DIR``
+     - none
+     - :ref:`cfg-tag-pages-dir`
    * - ``LAST_UPDATE``, ``LAST_RUN``
      - none (written by every run)
      - :doc:`configuration` (Reserved keys)
@@ -315,3 +349,7 @@ Page type
 Mind map page
    Generated page at ``MINDMAP_PAGE_LOC``, id
    ``markdown_linker-mind-map``. :doc:`mind_map`.
+Tag page
+   Generated page per tag in ``TAG_PAGES_DIR``, id
+   ``markdown_linker-tag-<slug>``. Pages with a ``markdown_linker-`` id
+   are never read as wiki pages. :ref:`cfg-tag-pages-dir`.

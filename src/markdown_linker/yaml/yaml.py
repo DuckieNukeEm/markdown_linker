@@ -136,6 +136,15 @@ _Dumper.add_representer(
 )
 
 
+# Pages markdown_linker writes itself (mind map, tag pages) have ids with
+# this prefix; they are never read as wiki pages.
+GENERATED_ID_PREFIX = "markdown_linker-"
+
+
+def is_generated(front_matter: dict[str, Any]) -> bool:
+    return str(front_matter.get("id", "")).startswith(GENERATED_ID_PREFIX)
+
+
 def _required_defaults() -> dict[str, Any]:
     """Keys every page must have, in YAML_FIELDS order (id, backlink, lock)."""
     return {"id": uuid.uuid4().hex, "backlink": True, "lock": False}

@@ -20,7 +20,9 @@ prints links to them (`mdpage link`). `--type` defaults to `DEFAULT_TYPE`, and
 
 Maintenance: `markdown_linker report` lists broken links, unlinked pages, case-twin
 tags and untyped pages; `markdown_linker move OLD NEW` moves a page and rewrites
-links to it. See `docs/maintenance.rst`.
+links to it; `markdown_linker delete PAGE [--unlink]` deletes one and lists (or
+unlinks) the links to it; `markdown_linker mentions [--fix]` finds titles written
+but not linked. See `docs/maintenance.rst`.
 
 ## Install
 
@@ -101,6 +103,8 @@ existing `.markdown_linker` or hook.
 | `markdown_linker snippet` | Print the mind map viewer to paste into Wiki.js Head HTML. Needs no database. |
 | `markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]` | Broken links, unlinked pages, case-twin tags, untyped pages. `--json` for scripts; `--fail-on broken,orphans,case-tags,untyped` exits 4 when a chosen check finds something (for CI); `--refresh` runs first. |
 | `markdown_linker move OLD NEW` | Move a page and rewrite every link to it. |
+| `markdown_linker delete PAGE [--unlink]` | Delete a page; list the links to it, or turn them into text. |
+| `markdown_linker mentions [--fix] [--min-length N]` | List (or link) other pages' titles written but not linked. |
 
 Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`snippet`), `--MINDMAP_PAGE_LOC` (`--mindmap-page-loc`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
 
@@ -137,7 +141,13 @@ COMMANDS
                                          case-twin tags, untyped pages
   markdown_linker move OLD NEW [--dry-run]
                                          move a page, rewrite links to it
-  FILES, --deleted, OLD and NEW take file paths or wiki paths (/notes/a.md).
+  markdown_linker delete PAGE [--unlink] [--dry-run]
+                                         delete a page; list (or unlink)
+                                         the links to it
+  markdown_linker mentions [--fix] [--min-length N]
+                                         titles written but not linked
+  FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
+  (/notes/a.md).
 
 WHERE SETTINGS COME FROM  (first match wins)
   1. command-line flags        --root, --db, --types, --tag-case ...
@@ -158,6 +168,12 @@ WHERE SETTINGS COME FROM  (first match wins)
   DEFAULT_TYPE: note                     optional: type for untyped pages
   TYPE_CHECK: false                      optional: true asks for a type
   TEMPLATES_DIR: templates               optional: mdpage new's own templates
+  PROPAGATE_TITLES: false                optional: a new title renames link
+                                         text that was the old title
+  BACKLINK_CONTEXT: false                optional: each backlink shows the
+                                         line its link is on
+  BACKLINK_GROUP_BY_TYPE: false          optional: backlinks under ## type
+  TAG_PAGES_DIR: tags                    optional: a generated page per tag
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is

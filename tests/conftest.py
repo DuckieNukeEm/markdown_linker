@@ -33,3 +33,28 @@ def type_check_on(
 ) -> None:
     if request.node.get_closest_marker("type_check_on"):
         monkeypatch.setitem(settings.DEFAULTS, settings.TYPE_CHECK_KEY, True)
+
+
+def md_page(uid: str, title: str, body: str = "", extra: str = "") -> str:
+    """A page with the front matter markdown_linker requires."""
+    return (
+        f"---\nid: {uid}\ntitle: {title}\n{extra}"
+        f"backlink: true\nlock: false\n---\n{body}"
+    )
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch: pytest.MonkeyPatch):
+    """cwd tmp_path; .markdown_linker -> wiki.db with ROOT_DIR wiki/.
+    ``site(settings)`` appends settings lines and returns the wiki root."""
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "wiki"
+    root.mkdir()
+
+    def make(settings: str = ""):
+        (tmp_path / ".markdown_linker").write_text(
+            "SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n" + settings
+        )
+        return root
+
+    return make

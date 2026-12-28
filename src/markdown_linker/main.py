@@ -11,8 +11,9 @@ import dataclasses
 import json
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime, timezone
+from importlib import import_module
 from pathlib import Path
 from typing import Any, Optional
 
@@ -28,7 +29,6 @@ from markdown_linker.install import (
     write_dotfile,
 )
 from markdown_linker.mind_map import wikijs_snippet, write_mind_map
-from markdown_linker.move import MoveError, apply_move, plan_move
 from markdown_linker.page_type import (
     Ask,
     MissingTypeError,
@@ -41,14 +41,18 @@ from markdown_linker.report import render as render_health
 from markdown_linker.report import report as health_report
 from markdown_linker.settings import (
     CHANGE_ONLY_KEY,
+    CONTEXT_KEY,
     DB_KEY,
     DEFAULT_TYPE_KEY,
     DOTFILE,
+    GROUP_KEY,
     HELP_TEXT,
     MINDMAP_KEY,
     PAGE_TYPES_KEY,
+    PROPAGATE_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
+    TAG_PAGES_KEY,
     TYPE_CHECK_KEY,
     TYPES_KEY,
     SettingsError,
@@ -65,6 +69,8 @@ from markdown_linker.settings import (
     sources,
 )
 from markdown_linker.sql import PageDB, SQLite
+from markdown_linker.tag_pages import write_tag_pages
+from markdown_linker.titles import propagate_titles
 from markdown_linker.utils import format_abs_path, format_rel_path, list_files
 from markdown_linker.utils.paths import wants_html, wiki_path
 from markdown_linker.weave import (
@@ -74,6 +80,7 @@ from markdown_linker.weave import (
     validate_book,
     weave,
 )
+from markdown_linker.weave.decorate import decorate_backlinks, open_link_targets
 from markdown_linker.yaml import DEFAULT_PAGE_TYPES, TAG_CASES, wikijs_time
 
 log = logging.getLogger(__name__)
@@ -87,7 +94,7 @@ class RunOptions:
     so adding a field here is all it takes to record it.
     """
 
-    markdown_list: Sequence[str] = ()
+    markdown_list: Optional[Sequence[str]] = None  # None: every page
     validate_database: bool = False
     deleted_list: Sequence[str] = ()
     backlink_file_types: Sequence[str] = DEFAULT_BACKLINK_FILE_TYPES
@@ -98,6 +105,10 @@ class RunOptions:
     mindmap_page_loc: Optional[str] = None  # wiki path; None: no mind map
     default_type: Optional[str] = None  # for pages with no type
     type_check: bool = False  # True: ask for (or require) a type
+    propagate_titles: bool = False
+    backlink_context: bool = False
+    backlink_group_by_type: bool = False
+    tag_pages_dir: Optional[str] = None  # wiki path; None: no tag pages
 
     def as_config(self) -> dict[str, Any]:
         """{FIELD_NAME: value} with sequences as lists (JSON-friendly)."""
@@ -109,6 +120,12 @@ class RunOptions:
 
 def _jsonable(value: Any) -> Any:
     return list(value) if isinstance(value, (list, tuple)) else value
+
+
+def _generated_paths(options: RunOptions, root: str) -> tuple[str, ...]:
+    """Wiki paths of the mind map page and tag page folder, if set."""
+    paths = (options.mindmap_page_loc, options.tag_pages_dir)
+    return tuple(format_rel_path(p, root) for p in paths if p)
 
 
 def _now() -> datetime:
@@ -135,12 +152,16 @@ def select_files(
     """Pages to open for this run.
 
     VALIDATE_DATABASE: every page under root. Otherwise ``markdown_list``
-    (default: every page under root); with CHANGE_ONLY, only those modified
+    (None: every page under root); with CHANGE_ONLY, only those modified
     after PageDB.last_update() (all of them if the database is empty).
     """
     if validate_database:
         return _default_files(root, types)
-    files = list(markdown_list or []) or _default_files(root, types)
+    files = (
+        _default_files(root, types)
+        if markdown_list is None
+        else list(markdown_list)
+    )
     cutoff = page_db.last_update() if change_only else None
     if cutoff is None:
         return files
@@ -169,7 +190,7 @@ def _open_book(
     root: str,
     types: Sequence[str],
     options: RunOptions,
-    map_page: Optional[str],
+    excluded: Sequence[str],
 ) -> Book:
     """Select and open this run's pages; stop on duplicate ids."""
     files = select_files(
@@ -185,7 +206,7 @@ def _open_book(
         root,
         tag_case=options.tag_case,
         page_types=options.page_types,
-        excluded=(map_page,) if map_page else (),
+        excluded=excluded,
         titles={r["file_path"]: r["title"] for r in page_db.pull_md()},
     )
     book.populate()
@@ -232,15 +253,14 @@ def run(
     MissingTypeError is raised and nothing changes."""
     root = str(Path(root_dir).resolve())
     types = tuple(t.lower() for t in options.backlink_file_types)
-    map_page = options.mindmap_page_loc and format_rel_path(
-        options.mindmap_page_loc, root
-    )
     wants_report = options.dry_run and report is not None
     with SQLite(db_path, in_memory=options.dry_run) as database:
         page_db = PageDB(database)
         _record_last_run(page_db, root, db_path, options, types)
         before = snapshot(database) if wants_report else {}
-        book = _open_book(page_db, root, types, options, map_page)
+        book = _open_book(
+            page_db, root, types, options, _generated_paths(options, root)
+        )
         _check_types(book, options, ask, report)
         if options.validate_database:
             validate_book(book, page_db)
@@ -248,24 +268,58 @@ def run(
             # remove_strand needs the deleted pages' md_tracker rows: run first.
             remove_strand(book, page_db, options.deleted_list)
             remove_md(page_db, options.deleted_list, root)
-        book.validate(page_db)
-        weave(book, page_db, types)
+        _link_pages(book, page_db, options, types)
         book.stamp_changed(wikijs_time(_now()))  # pages about to be rewritten
         book.validate(page_db)  # refresh counts and edit_date after weave
         changed = book.save_updates(dry_run=options.dry_run)
-        if map_page and write_mind_map(
-            page_db, root, map_page, options.dry_run
-        ):
-            changed.append(map_page)
+        generated = _write_generated(page_db, root, options)
+        changed += list(generated)
         if wants_report:  # before the connection closes and rolls back
             fill_report(
-                report, book, changed, map_page, before, snapshot(database)
+                report, book, changed, generated, before, snapshot(database)
             )
         if not options.dry_run:
             page_db.stamp_last_update()  # last: after every file is written
             page_db.commit()
     _log_summary(book, changed, options.dry_run)
     return changed
+
+
+def _link_pages(
+    book: Book, page_db: PageDB, options: RunOptions, types: Sequence[str]
+) -> None:
+    """Track the open pages, then weave links and backlinks."""
+    decorated = options.backlink_context or options.backlink_group_by_type
+    if decorated:
+        open_link_targets(book, types)
+    renamed = book.validate(page_db)
+    if options.propagate_titles:
+        propagate_titles(book, page_db, renamed)
+    weave(book, page_db, types)
+    decorate_backlinks(
+        book,
+        page_db,
+        options.backlink_context,
+        options.backlink_group_by_type,
+    )
+
+
+def _write_generated(
+    page_db: PageDB, root: str, options: RunOptions
+) -> dict[str, str]:
+    """Write the mind map and tag pages; {wiki path: what happened}."""
+    generated = {}
+    map_page = options.mindmap_page_loc
+    if map_page:
+        map_page = format_rel_path(map_page, root)
+        if write_mind_map(page_db, root, map_page, options.dry_run):
+            generated[map_page] = "~ mind map regenerated"
+    if options.tag_pages_dir:
+        folder = format_rel_path(options.tag_pages_dir, root)
+        generated.update(
+            write_tag_pages(page_db, root, folder, options.dry_run)
+        )
+    return generated
 
 
 def _log_summary(book: Book, changed: Sequence[str], dry_run: bool) -> None:
@@ -383,62 +437,12 @@ def options_from(settings: dict, **run_flags: Any) -> RunOptions:
         mindmap_page_loc=settings[MINDMAP_KEY],
         default_type=settings[DEFAULT_TYPE_KEY],
         type_check=settings[TYPE_CHECK_KEY],
+        propagate_titles=settings[PROPAGATE_KEY],
+        backlink_context=settings[CONTEXT_KEY],
+        backlink_group_by_type=settings[GROUP_KEY],
+        tag_pages_dir=settings[TAG_PAGES_KEY],
     )
     return dataclasses.replace(options, **run_flags)
-
-
-def _move_cli(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="markdown_linker move",
-        description="Move a page and rewrite every link to it.",
-    )
-    parser.add_argument("old", help="the page to move (wiki or file path)")
-    parser.add_argument("new", help="where to move it (.md)")
-    parser.add_argument("--root", help="wiki root directory ('/' in links)")
-    parser.add_argument("--db", help="path of the SQLite database")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="show what would change"
-    )
-    parser.add_argument(
-        "-q", "--quiet", action="store_true", help="only report problems"
-    )
-    args = parser.parse_args(argv)
-    setup_logging(args.quiet)
-    try:
-        dotfile, db_path = locate(args.db, Path.cwd())
-        settings = load_settings({ROOT_KEY: args.root}, dotfile, db_path)
-        root = Path(settings[ROOT_KEY]).resolve()
-        old = wiki_path(args.old, root, must_exist=True)
-        new = wiki_path(args.new, root, must_exist=False)
-        rewrites, locked = plan_move(root, old, new)
-    except (SettingsError, MoveError) as exc:
-        log.error("%s", exc)
-        return 1
-    counts = (
-        f"{sum(r.links for r in rewrites)} link(s) in {len(rewrites)} page(s)"
-    )
-    if args.dry_run:
-        print(f"would move {old} -> {new}; would rewrite {counts}")
-        for rewrite in rewrites:
-            print(f"  {rewrite.path}: {rewrite.links} link(s)")
-        return 0
-    apply_move(root, old, new, rewrites)
-    print(f"moved {old} -> {new}; rewrote {counts}")
-    # Like the hook for a rename: old path deleted; the new path and every
-    # page that linked to it read (locked ones too, to drop stale backlinks).
-    edited = [r.path for r in rewrites if r.path != old] + locked
-    run(
-        str(root),
-        db_path,
-        options_from(
-            settings,
-            markdown_list=(new, *edited),
-            deleted_list=(old,),
-            default_type=None,  # a move never types pages
-            type_check=False,
-        ),
-    )
-    return 0
 
 
 REPORT_CHECKS = {key.replace("_", "-"): key for key, _, _ in CHECKS}
@@ -661,6 +665,16 @@ def _hook_cli(argv: Sequence[str]) -> int:
     return 0
 
 
+def _page_command(name: str) -> Callable[[Sequence[str]], int]:
+    """A page_cli command; page_cli imports this module, so load it late."""
+
+    def command(argv: Sequence[str]) -> int:
+        cli_module = import_module("markdown_linker.page_cli")
+        return getattr(cli_module, name)(argv)
+
+    return command
+
+
 # ``markdown_linker <command> ...``; page arguments are .md paths, so no clash.
 COMMANDS = {
     "init": _init_cli,
@@ -668,7 +682,9 @@ COMMANDS = {
     "config": _config_cli,
     "snippet": _snippet_cli,
     "report": _report_cli,
-    "move": _move_cli,
+    "move": _page_command("move_cli"),
+    "delete": _page_command("delete_cli"),
+    "mentions": _page_command("mentions_cli"),
 }
 REMOVED_FLAGS = {
     "--config": "markdown_linker config set --in-db KEY=VALUE",
@@ -719,7 +735,9 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
         root = Path(settings[ROOT_KEY]).resolve()
         options = options_from(
             settings,
-            markdown_list=tuple(wiki_path(f, root, True) for f in args.files),
+            markdown_list=(
+                tuple(wiki_path(f, root, True) for f in args.files) or None
+            ),
             validate_database=args.validate_database,
             deleted_list=tuple(wiki_path(f, root, False) for f in args.deleted),
             dry_run=args.dry_run,

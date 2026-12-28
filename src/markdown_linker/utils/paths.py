@@ -82,13 +82,26 @@ class LinkIndex:
     titles: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
 
 
+def is_skipped(rel_path: str, skip: Iterable[str]) -> bool:
+    """Is ``rel_path`` one of ``skip`` (wiki paths) or inside one of them?"""
+    return any(
+        rel_path == s or rel_path.startswith(s.rstrip("/") + "/") for s in skip
+    )
+
+
 def build_index(
-    root_dir: PathLike, titles: Mapping[str, Optional[str]] = {}
+    root_dir: PathLike,
+    titles: Mapping[str, Optional[str]] = {},
+    skip: Iterable[str] = (),
 ) -> LinkIndex:
-    """Index every file under ``root_dir``; ``titles`` is {wiki path: title}."""
+    """Index every file under ``root_dir`` but ``skip`` (generated pages,
+    see is_skipped); ``titles`` is {wiki path: title}."""
+    skip = tuple(skip)
     names: dict[str, list[str]] = defaultdict(list)
     for file in list_files(root_dir, root_dir):
         rel = format_rel_path(file, root_dir)
+        if is_skipped(rel, skip):
+            continue
         pure = PurePosixPath(rel)
         names[pure.name.lower()].append(rel)
         if pure.suffix.lower() in MARKDOWN_SUFFIXES:

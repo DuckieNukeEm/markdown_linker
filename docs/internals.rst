@@ -12,7 +12,10 @@ Module             What it does
 =================  ==========================================================
 ``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI
                    and its subcommands (``init``, ``hook``, ``config``,
-                   ``snippet``, ``report``, ``move``).
+                   ``snippet``, ``report``).
+``page_cli.py``    ``move``, ``delete`` and ``mentions``: their command
+                   lines and follow-up runs. Loaded late by ``main``,
+                   because it imports ``run`` from there.
 ``install.py``     ``init`` and ``hook install``: write ``.markdown_linker``,
                    the hook, the GitHub Action (``templates/``).
 ``settings.py``    Where settings come from, key checks, ``config``
@@ -25,12 +28,20 @@ Module             What it does
 ``yaml/``          Front matter: parse, render, tag case, ``type``.
 ``page_type.py``   The missing-type check: prompt, default, or fail.
 ``weave/``         Makes links, ``linkage`` rows and backlinks sections
-                   agree. ``cleanup.py`` handles deleted pages.
+                   agree. ``cleanup.py`` handles deleted pages,
+                   ``decorate.py`` the ``BACKLINK_CONTEXT`` and
+                   ``BACKLINK_GROUP_BY_TYPE`` section layouts.
 ``sql/``           ``SQLite`` (thin wrapper), ``PageDB`` (every query),
                    ``schema.py`` (tables and views).
 ``dry_run.py``     Snapshots and diffs for ``--dry-run``.
 ``report.py``      ``markdown_linker report``: four SQL checks.
-``move.py``        ``markdown_linker move``: rewrite links, move the file.
+``move.py``        ``move`` and ``delete``: ``edit_links`` applies an edit to
+                   every link to one page (also used by ``titles.py``);
+                   ``read_wiki`` scans every page.
+``mentions.py``    ``markdown_linker mentions``: titles written but not
+                   linked.
+``titles.py``      ``PROPAGATE_TITLES``: retitle links to a renamed page.
+``tag_pages.py``   ``TAG_PAGES_DIR``: write and clean up tag pages.
 ``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
 ``utils/``         Path helpers, and ``resolve_link``: turns any link as
                    written into a wiki path (``build_index`` for
@@ -65,13 +76,18 @@ The pipeline
 5. With ``--deleted``, remove the deleted pages' links (``remove_strand``),
    *then* their ``md_tracker`` rows (``remove_md``). The order matters: the
    links are found through those rows.
-6. ``book.validate``: bring ``md_tracker`` and ``page_tag`` in line with the
-   open pages.
-7. ``weave``: record the backlinks already in files, work out what's
-   missing or stale, then apply it.
-8. ``book.validate`` again, to refresh link counts.
-9. Write the changed pages, then the mind map page if it's turned on.
-10. Stamp ``LAST_UPDATE`` and commit. This is last, so no page written in
+6. With ``BACKLINK_CONTEXT`` or ``BACKLINK_GROUP_BY_TYPE``, open every
+   page the open pages link to (``open_link_targets``).
+7. ``book.validate``: bring ``md_tracker`` and ``page_tag`` in line with the
+   open pages. It returns the pages whose title changed; with
+   ``PROPAGATE_TITLES``, ``propagate_titles`` retitles links to them.
+8. ``weave``: record the backlinks already in files, work out what's
+   missing or stale, then apply it. Then ``decorate_backlinks`` sets each
+   section's context lines and type groups.
+9. ``book.validate`` again, to refresh link counts.
+10. Write the changed pages, then the generated pages that are turned on:
+    the mind map, the tag pages (``_write_generated``).
+11. Stamp ``LAST_UPDATE`` and commit. This is last, so no page written in
     this run is newer than the stamp, which ``--change-only`` depends on.
 
 A dry run is the same run against an in-memory copy of the database
@@ -90,7 +106,8 @@ The database
    counts.
 ``linkage``
    One row per link written in a file. That covers ordinary links and the
-   lines in backlinks sections.
+   lines in backlinks sections. A link row's ``context`` is the line the
+   link is on, as plain text (``BACKLINK_CONTEXT``).
 ``page_tag``
    One row per page and tag.
 ``config``
@@ -107,6 +124,8 @@ There are no migration files. Every time ``SQLite`` opens a database it runs
 1. ``CREATE_STATEMENTS``: ``create table if not exists``.
 2. ``MIGRATIONS``: ``(table, column, type)`` tuples; a missing column is
    added with ``alter table``. Add a tuple here for a new column.
+   Today: ``md_tracker.type``, ``md_tracker.edit_date``,
+   ``linkage.context``.
 3. ``ID_MIGRATIONS``: row updates. Today: rename the mind map page's id
    from ``backlinks-mind-map`` (before the package rename) to
    ``markdown_linker-mind-map``. Kept on the caller's next commit.

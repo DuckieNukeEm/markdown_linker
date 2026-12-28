@@ -38,6 +38,10 @@ DEFAULT_TYPE_KEY = "DEFAULT_TYPE"
 EXTRA_PAGE_TYPES_KEY = "EXTRA_PAGE_TYPES"
 TYPE_CHECK_KEY = "TYPE_CHECK"
 TEMPLATES_KEY = "TEMPLATES_DIR"
+PROPAGATE_KEY = "PROPAGATE_TITLES"
+CONTEXT_KEY = "BACKLINK_CONTEXT"
+GROUP_KEY = "BACKLINK_GROUP_BY_TYPE"
+TAG_PAGES_KEY = "TAG_PAGES_DIR"
 WRITTEN_KEYS = frozenset({"LAST_UPDATE", "LAST_RUN"})  # markdown_linker's own
 RESERVED = frozenset({DB_KEY, OLD_DB_KEY, *WRITTEN_KEYS})
 _RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
@@ -56,7 +60,12 @@ DEFAULTS: dict[str, Any] = {
     EXTRA_PAGE_TYPES_KEY: [],
     TYPE_CHECK_KEY: False,
     TEMPLATES_KEY: None,
+    PROPAGATE_KEY: False,
+    CONTEXT_KEY: False,
+    GROUP_KEY: False,
+    TAG_PAGES_KEY: None,
 }
+_BOOL_KEYS = (CHANGE_ONLY_KEY, PROPAGATE_KEY, CONTEXT_KEY, GROUP_KEY)
 _PATH_KEYS = (DB_KEY, ROOT_KEY, TEMPLATES_KEY)
 KNOWN_KEYS = frozenset({*DEFAULTS, ROOT_KEY})  # settable in either place
 
@@ -84,7 +93,13 @@ COMMANDS
                                          case-twin tags, untyped pages
   markdown_linker move OLD NEW [--dry-run]
                                          move a page, rewrite links to it
-  FILES, --deleted, OLD and NEW take file paths or wiki paths (/notes/a.md).
+  markdown_linker delete PAGE [--unlink] [--dry-run]
+                                         delete a page; list (or unlink)
+                                         the links to it
+  markdown_linker mentions [--fix] [--min-length N]
+                                         titles written but not linked
+  FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
+  (/notes/a.md).
 
 WHERE SETTINGS COME FROM  (first match wins)
   1. command-line flags        --root, --db, --types, --tag-case ...
@@ -105,6 +120,12 @@ WHERE SETTINGS COME FROM  (first match wins)
   DEFAULT_TYPE: note                     optional: type for untyped pages
   TYPE_CHECK: false                      optional: true asks for a type
   TEMPLATES_DIR: templates               optional: mdpage new's own templates
+  PROPAGATE_TITLES: false                optional: a new title renames link
+                                         text that was the old title
+  BACKLINK_CONTEXT: false                optional: each backlink shows the
+                                         line its link is on
+  BACKLINK_GROUP_BY_TYPE: false          optional: backlinks under ## type
+  TAG_PAGES_DIR: tags                    optional: a generated page per tag
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -295,14 +316,16 @@ def resolve(
             _names(merged, PAGE_TYPES_KEY) + merged[EXTRA_PAGE_TYPES_KEY]
         )
     )
-    if not isinstance(merged[CHANGE_ONLY_KEY], bool):
-        raise SettingsError(f"{CHANGE_ONLY_KEY} must be true or false")
+    for key in _BOOL_KEYS:
+        if not isinstance(merged[key], bool):
+            raise SettingsError(f"{key} must be true or false")
     merged[TAG_CASE_KEY] = str(merged[TAG_CASE_KEY]).strip().lower()
     if merged[TAG_CASE_KEY] not in TAG_CASES:
         raise SettingsError(
             f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
         )
     merged[MINDMAP_KEY] = _mind_map_page(merged[MINDMAP_KEY])
+    merged[TAG_PAGES_KEY] = _tag_pages_dir(merged[TAG_PAGES_KEY])
     if merged[TEMPLATES_KEY] is not None and not isinstance(
         merged[TEMPLATES_KEY], str
     ):
@@ -344,6 +367,20 @@ def _mind_map_page(value: Any) -> Optional[str]:
     if not isinstance(value, str) or not path.endswith(".md"):
         raise SettingsError(
             f"{MINDMAP_KEY} must be a .md path relative to {ROOT_KEY}, "
+            f"got {value!r}"
+        )
+    return path
+
+
+def _tag_pages_dir(value: Any) -> Optional[str]:
+    """TAG_PAGES_DIR as a wiki path ('/tags'); None or '' is off. A folder
+    under ROOT_DIR, not ROOT_DIR itself."""
+    if value is None or value == "":
+        return None
+    path = posixpath.normpath("/" + str(value).strip().strip("/"))
+    if not isinstance(value, str) or path == "/":
+        raise SettingsError(
+            f"{TAG_PAGES_KEY} must be a folder under {ROOT_KEY}, "
             f"got {value!r}"
         )
     return path

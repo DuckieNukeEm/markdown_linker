@@ -64,6 +64,8 @@ for name, cli, argv in [
     ("snippet", main.cli, ["snippet"]),
     ("report", main.cli, ["report"]),
     ("move", main.cli, ["move"]),
+    ("delete", main.cli, ["delete"]),
+    ("mentions", main.cli, ["mentions"]),
     ("hook", hook._parser().parse_args, []),
     ("mdpage", mdpage_cli._parser().parse_args, []),
     ("mdpage_new", mdpage_cli._parser().parse_args, ["new"]),

@@ -169,15 +169,16 @@ def fill_report(
     report: DryRunReport,
     book: Book,
     changed: Iterable[str],
-    mind_map_page: Optional[str],
+    generated: Mapping[str, str],
     before: Snapshot,
     after: Snapshot,
 ) -> None:
-    """Add the page and table changes of one dry run to ``report``."""
+    """Add the page and table changes of one dry run to ``report``.
+    ``generated`` is {path: line} for pages that are not wiki pages."""
     for path in changed:
         lines = (
-            ("~ mind map regenerated",)
-            if path == mind_map_page
+            (generated[path],)
+            if path in generated
             else diff_page(book.binding[path])
         )
         report.pages.append(PageChange(path, lines))

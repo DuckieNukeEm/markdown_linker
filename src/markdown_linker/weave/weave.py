@@ -42,6 +42,7 @@ class LinkRow:
     link: str
     status: str
     can_backlink: bool
+    context: Optional[str] = None  # the line it is on (see link_contexts)
 
 
 @dataclass(frozen=True)
@@ -172,12 +173,16 @@ def plan_weave(
                 link, status, source, book.root_dir, backlink_file_types
             )
             row = link_rows.get((uid, link))
+            context = source.link_contexts.get(link)
             if (
                 row is None
                 or row["status"] != status
                 or bool(row["can_backlink"]) != bool(target)
+                or row.get("context") != context
             ):
-                upserts.append(LinkRow(uid, link, status, bool(target)))
+                upserts.append(
+                    LinkRow(uid, link, status, bool(target), context)
+                )
             if target:
                 wanted_backs.add((uid, target))
                 if (uid, target) not in stored_backs:
@@ -211,6 +216,7 @@ def apply_weave(plan: WeavePlan, book: Book, page_db: PageDB) -> None:
             is_backlink=False,
             can_backlink=row.can_backlink,
             status=row.status,
+            context=row.context,
         )
     for source_id, link in plan.delete_links:
         page_db.update_links(source_id, link, is_backlink=False, delete=True)

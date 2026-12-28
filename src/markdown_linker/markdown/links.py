@@ -51,7 +51,9 @@ class Link:
     """One link. ``raw`` is the target as written (``[[Name#a]]`` for a
     wikilink). ``start``/``end`` span the text ``move`` rewrites: the target
     (inside any <>) for inline links and definitions, the name for
-    wikilinks; a reference use has no span of its own (-1)."""
+    wikilinks; a reference use has no span of its own (-1). ``span`` is
+    the whole link (a definition: its line, without the newline) and
+    ``text_span`` the text shown (a wikilink's alias, else its name)."""
 
     kind: str
     title: str
@@ -59,6 +61,8 @@ class Link:
     start: int
     end: int
     angled: bool = False
+    span: tuple[int, int] = (-1, -1)
+    text_span: tuple[int, int] = (-1, -1)
 
 
 def _label(text: str) -> str:
@@ -80,6 +84,7 @@ def _target(
 def find_links(text: str) -> list[Link]:
     """Every link in ``text`` (code excluded), in the order written."""
     found, masked = [], mask_code(text)
+    definitions: dict[str, str] = {}
 
     def take(regex: re.Pattern) -> Iterator[re.Match]:
         nonlocal masked
@@ -91,15 +96,27 @@ def find_links(text: str) -> list[Link]:
         name = m.group(1).strip()
         raw = f"[[{name}{m.group(2) or ''}]]"
         title = (m.group(3) or name).strip()
-        found.append(Link(WIKI, title, raw, m.start(1), m.end(1)))
-    for m in take(LINK_REGEX):
-        raw, start, end, angled = _target(m, 2, 3)
-        found.append(Link(INLINE, m.group(1), raw, start, end, angled))
-    definitions = {}
-    for m in take(DEFINITION_REGEX):
-        raw, start, end, angled = _target(m, 2, 3)
-        definitions.setdefault(_label(m.group(1)), raw)
-        found.append(Link(DEFINITION, m.group(1), raw, start, end, angled))
+        shown = m.span(3) if m.group(3) else m.span(1)
+        found.append(
+            Link(WIKI, title, raw, m.start(1), m.end(1), False, m.span(), shown)
+        )
+    for kind, regex in ((INLINE, LINK_REGEX), (DEFINITION, DEFINITION_REGEX)):
+        for m in take(regex):
+            raw, start, end, angled = _target(m, 2, 3)
+            if kind == DEFINITION:
+                definitions.setdefault(_label(m.group(1)), raw)
+            found.append(
+                Link(
+                    kind,
+                    m.group(1),
+                    raw,
+                    start,
+                    end,
+                    angled,
+                    m.span(),
+                    m.span(1),
+                )
+            )
     for regex in (FULL_REFERENCE_REGEX, SHORTCUT_REFERENCE_REGEX):
         for m in take(regex):
             full = regex is FULL_REFERENCE_REGEX and m.group(2)  # not [x][]
@@ -107,7 +124,13 @@ def find_links(text: str) -> list[Link]:
             if label in definitions:
                 found.append(
                     Link(
-                        REFERENCE, m.group(1), definitions[label], m.start(), -1
+                        REFERENCE,
+                        m.group(1),
+                        definitions[label],
+                        m.start(),
+                        -1,
+                        span=m.span(),
+                        text_span=m.span(1),
                     )
                 )
     return sorted(found, key=lambda link: link.start)
@@ -121,3 +144,36 @@ def link_finder(text: str) -> dict[str, str]:
         for link in find_links(text)
         if link.kind != DEFINITION
     }
+
+
+CONTEXT_LENGTH = 120  # characters, "…" included
+_LINE_MARKER = re.compile(r"^\s*(?:[-*+>]\s+|\d+[.)]\s+)*")
+
+
+def plain_text(text: str) -> str:
+    """``text`` with every link replaced by the text it shows (definitions
+    dropped) and whitespace collapsed."""
+    pieces, last = [], 0
+    for link in find_links(text):
+        start, end = link.span
+        shown = "" if link.kind == DEFINITION else text[slice(*link.text_span)]
+        pieces += [text[last:start], shown]
+        last = end
+    return " ".join(("".join(pieces) + text[last:]).split())
+
+
+def link_contexts(text: str) -> dict[str, str]:
+    """{target as written: the line it is on, as plain text} for the first
+    link to each target; lines longer than CONTEXT_LENGTH are cut with "…"."""
+    contexts: dict[str, str] = {}
+    for link in find_links(text):
+        if link.kind == DEFINITION or link.raw in contexts:
+            continue
+        begin = text.rfind("\n", 0, link.span[0]) + 1
+        end = text.find("\n", link.span[0])
+        line = text[begin : len(text) if end < 0 else end]
+        plain = plain_text(_LINE_MARKER.sub("", line, count=1))
+        if len(plain) > CONTEXT_LENGTH:
+            plain = plain[: CONTEXT_LENGTH - 1].rstrip() + "…"
+        contexts[link.raw] = plain
+    return contexts

@@ -12,8 +12,12 @@ from typing import Any, Optional
 from markdown_linker.markdown import Page
 from markdown_linker.sql import PageDB
 from markdown_linker.utils import format_abs_path, format_rel_path
-from markdown_linker.utils.paths import LinkIndex, build_index
-from markdown_linker.yaml import DEFAULT_PAGE_TYPES, FrontMatterError
+from markdown_linker.utils.paths import LinkIndex, build_index, is_skipped
+from markdown_linker.yaml import (
+    DEFAULT_PAGE_TYPES,
+    FrontMatterError,
+    is_generated,
+)
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +40,8 @@ class Book:
     skipped: list[str] = field(default_factory=list)
     tag_case: str = "keep"
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
-    excluded: Sequence[str] = ()  # wiki paths never opened as pages
+    # Wiki paths (pages or folders) never opened as pages: generated ones.
+    excluded: Sequence[str] = ()
     titles: Mapping[str, Optional[str]] = field(default_factory=dict)
     index: Optional[LinkIndex] = None  # for [[wikilinks]]; set by populate
 
@@ -49,13 +54,15 @@ class Book:
         open_titles = {
             p.rel_path: p.front_matter.get("title") for p in self.pages()
         }
-        self.index = build_index(self.root_dir, {**self.titles, **open_titles})
+        self.index = build_index(
+            self.root_dir, {**self.titles, **open_titles}, self.excluded
+        )
         for page in self.pages():
             page.resolve_links(self.index)
 
     def _open(self, rel_path: str) -> Optional[Page]:
-        if rel_path in self.excluded:
-            return None  # generated (the mind map page): never a wiki page
+        if is_skipped(rel_path, self.excluded):
+            return None  # generated (mind map, tag pages): never a wiki page
         if rel_path in self.skipped:
             return None  # already warned about once this run
         try:
@@ -64,6 +71,8 @@ class Book:
             log.warning("skipping page with invalid front matter: %s", exc)
             self.skipped.append(rel_path)
             return None
+        if is_generated(page.front_matter):
+            return None  # e.g. a mind map left behind at an old location
         if page.locked and page.need_update:
             log.warning(
                 "skipping locked page missing id/backlink/lock: %s "
@@ -161,12 +170,17 @@ class Book:
         )
         return None
 
-    def validate(self, page_db: PageDB) -> None:
-        """Bring md_tracker in line with the open pages."""
+    def validate(self, page_db: PageDB) -> dict[str, str]:
+        """Bring md_tracker in line with the open pages. Returns {wiki path:
+        old title} for pages whose (set) title changed."""
+        renamed = {}
         for page in self.binding.values():
             rows = page_db.pull_md([page.unique_id])
             row = rows[0] if rows else None
             page_type = self._checked_type(page)
+            title = _text(page.front_matter.get("title"))
+            if row and row["title"] and title and row["title"] != title:
+                renamed[page.rel_path] = row["title"]
             if row is None or _row_differs(row, page, page_type, page_db):
                 page_db.update_md(
                     page.unique_id,
@@ -179,6 +193,7 @@ class Book:
                 )
             elif _counts_differ(row, page):
                 page_db.add_counts([page.unique_id])
+        return renamed
 
 
 def _row_differs(

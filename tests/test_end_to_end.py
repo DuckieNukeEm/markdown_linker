@@ -411,6 +411,10 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         "MINDMAP_PAGE_LOC": None,
         "DEFAULT_TYPE": None,
         "TYPE_CHECK": False,
+        "PROPAGATE_TITLES": False,
+        "BACKLINK_CONTEXT": False,
+        "BACKLINK_GROUP_BY_TYPE": False,
+        "TAG_PAGES_DIR": None,
     }
     assert stored == {}
 
@@ -419,7 +423,7 @@ def test_next_run_overwrites_config(wiki: Wiki) -> None:
     wiki.run(markdown_list=["/a.md"])
     wiki.run(validate_database=True)
     stored = config(wiki)["LAST_RUN"]
-    assert stored["MARKDOWN_LIST"] == []
+    assert stored["MARKDOWN_LIST"] is None  # every page
     assert stored["VALIDATE_DATABASE"] is True
 
 

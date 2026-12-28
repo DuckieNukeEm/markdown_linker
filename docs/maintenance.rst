@@ -1,9 +1,10 @@
-Maintenance: report and move
-============================
+Maintenance: report, move, delete and mentions
+==============================================
 
-Two subcommands for looking after a wiki. Both find ``.markdown_linker`` and the
-database the same way a normal run does. The code is in
-``src/markdown_linker/report.py`` and ``src/markdown_linker/move.py``.
+Four subcommands for looking after a wiki. All of them find
+``.markdown_linker`` and the database the same way a normal run does. The
+code is in ``src/markdown_linker/report.py``, ``move.py`` (move and delete),
+``mentions.py`` and ``page_cli.py`` (the command lines of the last three).
 
 markdown_linker report
 ----------------------
@@ -181,7 +182,9 @@ What it does, in order:
      rewritten
    * ``#anchor`` and ``?query`` are kept; a target with spaces becomes
      ``<...>``
-   * links inside code are left alone
+   * links inside code, and in backlinks sections (step 5 rewrites
+     those), are left alone
+   * generated pages (the mind map, tag pages) are not scanned
 3. Locked pages, and pages whose front matter can't be read, are not
    written. A warning names each one, because it still links to the old
    path.
@@ -195,6 +198,179 @@ Exit codes: 0 (moved, or the dry run printed), 1 (a check in step 1
 failed, or a settings error), 2 (bad arguments). The follow-up run in step 5
 never prompts for types.
 
-Python entry points: ``markdown_linker.move.plan_move(root, old, new)`` returns
-``(rewrites, locked)`` and changes nothing. ``apply_move(root, old, new,
+Python entry points: ``markdown_linker.move.plan_move(root, old, new,
+skip=())`` returns ``(rewrites, locked)`` and changes nothing; ``skip`` is
+wiki paths (pages or folders) not to scan. ``apply_move(root, old, new,
 rewrites)`` writes the pages and moves the file.
+
+markdown_linker delete
+----------------------
+
+Delete a page, and list the links to it. With ``--unlink`` each link
+becomes its text instead of being left broken.
+
+.. code-block:: text
+
+   $ markdown_linker delete /Books/How_To_Read_A_Book.md --dry-run
+   would delete /Books/How_To_Read_A_Book.md; 17 link(s) in 17 page(s) point at it
+     /Books/BooksLandingPage.md: 1 link(s)
+     /SlipBox/a_basic_maxim_of_good_writing.md: 1 link(s)
+     ...
+   $ markdown_linker delete /Books/How_To_Read_A_Book.md --unlink -q
+   deleted /Books/How_To_Read_A_Book.md; unlinked 17 link(s) in 17 page(s)
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker delete /Books/How_To_Read_A_Book.md --unlink --root Wiki --db Wiki/backlinks.db --dry-run -q
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 16 24 40
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``PAGE``
+     - path (required)
+     -
+     - The page to delete: a wiki path (``/a.md``) or a file path that
+       exists under the wiki root.
+   * - ``--unlink``
+     - flag
+     - off
+     - In every page that links to PAGE, turn each link into the text it
+       shows. Without it, those links are left in place, broken, and the
+       result line says how many.
+   * - ``--root``
+     - path
+     - ``ROOT_DIR``
+     - The wiki root.
+   * - ``--db``
+     - path
+     - ``SQLITE_DB_PATH``
+     - The database to update afterwards.
+   * - ``--dry-run``
+     - flag
+     - off
+     - List each page that links to PAGE with its link count (locked pages
+       marked ``(locked)``). Change nothing.
+   * - ``-q``, ``--quiet``
+     - flag
+     - off
+     - Only print warnings and errors (the result line still prints).
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+What ``--unlink`` writes, for a link to the deleted page:
+
+==================================  =====================
+Before                              After
+==================================  =====================
+``[Beta](/b.md)``                   ``Beta``
+``![pic](/b.md)``                   ``pic``
+``[[b]]`` / ``[[b|Bee]]``           ``b`` / ``Bee``
+``[the b][r]``                      ``the b``
+``[r]: /b.md`` (definition)         line removed
+==================================  =====================
+
+Links in code and in backlinks sections are left alone; locked pages, and
+pages whose front matter can't be read, are not written, and a warning names
+each one. Links are counted as links: a definition isn't one. Then the file
+is deleted and ``markdown_linker`` runs on the pages that linked to it, with
+PAGE marked as deleted, so backlinks to and from it go away. The run never
+prompts for types.
+
+Exit codes: 0 (deleted, or the dry run printed), 1 (PAGE doesn't exist, or
+a settings error), 2 (bad arguments).
+
+Python entry points: ``markdown_linker.move.plan_delete(root, page,
+skip=())`` returns an ``EditPlan`` (``rewrites``, ``locked``; each a
+``Rewrite(path, text, links)`` with the unlinked text) and changes nothing.
+``apply_delete(root, page, rewrites)`` writes the pages and deletes the
+file. ``edit_links(text, target, root, page_path, index, edit)`` is the
+loop move, delete and title propagation share: it applies ``edit`` to every
+link that resolves to ``target``.
+
+markdown_linker mentions
+------------------------
+
+List places where a page writes another page's title without linking it.
+``--fix`` links them.
+
+.. code-block:: text
+
+   $ markdown_linker mentions
+   /Books/How_Countries_Go_Broke_The_Big_Cycle.md: "The Mechanics in Numbers and Equations" line 25
+   /Books/How_Countries_Go_Broke_The_Big_Cycle.md: "The Archetypical Sequence" line 28
+   /SlipBox/SlipBoxLandingPage.md: "Slip Box" line 16
+   ...
+   $ markdown_linker mentions --fix -q
+   ...
+   linked 6 mention(s) in 5 page(s)
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker mentions --fix --min-length 4 --root Wiki --db Wiki/backlinks.db -q
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 16 24 40
+
+   * - Option
+     - Type
+     - Default
+     - Meaning
+   * - ``--fix``
+     - flag
+     - off
+     - Link the listed mentions: the words stay as written and become
+       ``[words](/target.md)``. Then ``markdown_linker`` runs on the
+       changed pages. Locked pages are listed but not written.
+   * - ``--min-length``
+     - integer
+     - ``4``
+     - Ignore titles shorter than this many characters, so short titles
+       like "Ox" don't match everywhere.
+   * - ``--root``
+     - path
+     - ``ROOT_DIR``
+     - The wiki root.
+   * - ``--db``
+     - path
+     - ``SQLITE_DB_PATH``
+     - The database ``--fix``'s run updates.
+   * - ``-q``, ``--quiet``
+     - flag
+     - off
+     - Only print warnings and errors (the list still prints).
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+How a mention is found:
+
+* Titles come from every page's front matter, read from the files. A title
+  that two pages share (ignoring case) is skipped: there's no telling which
+  page is meant. Generated pages are not read.
+* Only body text is searched: not the front matter, code, existing links,
+  headings, or the backlinks section.
+* A title matches whole words, ignoring case: "Beta" matches "beta" but not
+  "Betamax". Where titles overlap, the longest wins ("Big Data" over "Big").
+* A page's own title, and pages it already links to, are skipped.
+* Each page lists the first mention of each title only, with its line in
+  the file (front matter counted). ``--fix`` links that one.
+
+Exit codes: 0 (listed, or fixed), 1 (a settings error), 2 (bad arguments).
+
+Python entry points: ``markdown_linker.mentions.find_mentions(root,
+min_length=4, skip=())`` returns ``Mention(page, title, target, line, start,
+end)`` items; ``fix_mentions(root, mentions)`` returns the ``Rewrite`` for
+each page, without writing.

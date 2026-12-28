@@ -29,6 +29,7 @@ CREATE_STATEMENTS = (
     #   backlink row: source_id=B  source_to_target_link=/a.md  target_id=A
     #                 is_backlink=1   (B's file holds the "- [Alpha](/a.md)")
     # can_backlink marks link rows whose target may receive a backlink.
+    # context (link rows): the line holding the link, as plain text.
     """
     create table if not exists linkage (
         source_id             varchar(32) not null,
@@ -38,6 +39,7 @@ CREATE_STATEMENTS = (
         is_backlink           boolean not null default 0,
         can_backlink          boolean not null default 0,
         update_datetime       text,
+        context               text,
         unique (source_id, source_to_target_link, is_backlink)
     )
     """,
@@ -64,6 +66,7 @@ CREATE_STATEMENTS = (
 MIGRATIONS = (
     ("md_tracker", "type", "varchar(32)"),
     ("md_tracker", "edit_date", "text"),
+    ("linkage", "context", "text"),
 )
 
 # Row migrations: the mind map page's id from before the package rename
@@ -155,6 +158,7 @@ COLUMNS = MappingProxyType(
             "is_backlink",
             "can_backlink",
             "update_datetime",
+            "context",
         ),
         "config": ("key", "value"),
         "page_tag": ("page_id", "tag"),

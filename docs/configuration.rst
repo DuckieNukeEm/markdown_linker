@@ -84,7 +84,7 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
    ERROR markdown_linker.main: TAG_CASE must be one of keep, lower, upper, proper
 
    $ markdown_linker config set PAGE_TYPE=note
-   ERROR markdown_linker.main: config set: unknown key 'PAGE_TYPE'; did you mean PAGE_TYPES? Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, SQLITE_DB_PATH, TAG_CASE, TEMPLATES_DIR, TYPE_CHECK
+   ERROR markdown_linker.main: config set: unknown key 'PAGE_TYPE'; did you mean PAGE_TYPES? Valid keys: BACKLINK_CONTEXT, BACKLINK_FILE_TYPES, BACKLINK_GROUP_BY_TYPE, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, PROPAGATE_TITLES, ROOT_DIR, SQLITE_DB_PATH, TAG_CASE, TAG_PAGES_DIR, TEMPLATES_DIR, TYPE_CHECK
 
    $ markdown_linker config unset TAG_CASE
    INFO markdown_linker.settings: deleted TAG_CASE
@@ -106,6 +106,10 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
    EXTRA_PAGE_TYPES = ["essay"]  (from .markdown_linker)
    TYPE_CHECK = false  (from .markdown_linker)
    TEMPLATES_DIR = "/srv/templates"  (from .markdown_linker)
+   PROPAGATE_TITLES = false  (from .markdown_linker)
+   BACKLINK_CONTEXT = true  (from .markdown_linker)
+   BACKLINK_GROUP_BY_TYPE = false  (from .markdown_linker)
+   TAG_PAGES_DIR = "/tags"  (from .markdown_linker)
 
 ``PAGE_TYPES`` is shown with ``EXTRA_PAGE_TYPES`` added, as a run uses it.
 
@@ -416,6 +420,177 @@ folder; a run never reads it. Templates and placeholders: :doc:`mdpage`.
    # same, written by the tool
    markdown_linker config set TEMPLATES_DIR=templates
 
+.. _cfg-propagate-titles:
+
+PROPAGATE_TITLES
+~~~~~~~~~~~~~~~~
+
+======================  ======================================================
+Type                    bool
+Default                 ``false``
+Flag                    none
+Database                yes
+======================  ======================================================
+
+``true``: when a run reads a page whose ``title:`` changed since the last
+run, every link to it whose text was exactly the old title gets the new
+one, in every page that links to it (opened as needed, even ones not given
+to the run). Off by default because it rewrites your text.
+
+===========================================  =================================
+Before (title "Beta" becomes "Bee")          After
+===========================================  =================================
+``[Beta](/b.md)``                            ``[Bee](/b.md)``
+``[[Beta]]``, ``[[beta]]``                   ``[[Bee]]`` (a wikilink name
+                                             matches ignoring case, as it
+                                             resolves)
+``[[b|Beta]]``                               ``[[b|Bee]]``
+``[the beta](/b.md)``, ``[beta](/b.md)``     unchanged (not exactly the title)
+===========================================  =================================
+
+Links in code and backlinks sections are left alone (backlinks sections
+always follow titles anyway). Locked pages are not written, with a warning.
+A title that was empty, or is now empty, changes nothing. Code:
+``markdown_linker.titles``.
+
+.. code-block:: bash
+
+   # .markdown_linker
+   PROPAGATE_TITLES: true
+
+   # database
+   markdown_linker config set --in-db PROPAGATE_TITLES=true
+
+.. _cfg-backlink-context:
+
+BACKLINK_CONTEXT
+~~~~~~~~~~~~~~~~
+
+======================  ======================================================
+Type                    bool
+Default                 ``false``
+Flag                    none
+Database                yes
+======================  ======================================================
+
+``true``: each backlinks line also shows the line the link is on, as plain
+text (links reduced to their text, list and quote markers dropped, cut to
+120 characters with "…"):
+
+.. code-block:: markdown
+
+   # Backlinks
+
+   - [Alpha](/alpha.md): "See Beta for more."
+
+The line is stored in ``linkage.context`` whenever the linking page is read,
+whatever this setting says, so turning it on needs one
+``--validate-database`` run to fill every section. The section is still
+read back as plain links. Turning it off: the next run that reads a page
+rewrites its section without the lines.
+
+.. code-block:: bash
+
+   # .markdown_linker
+   BACKLINK_CONTEXT: true
+
+   # database
+   markdown_linker config set --in-db BACKLINK_CONTEXT=true
+
+.. _cfg-backlink-group-by-type:
+
+BACKLINK_GROUP_BY_TYPE
+~~~~~~~~~~~~~~~~~~~~~~
+
+======================  ======================================================
+Type                    bool
+Default                 ``false``
+Flag                    none
+Database                yes
+======================  ======================================================
+
+``true``: the backlinks section gets a ``## <type>`` heading per type of
+the linking pages, in name order, with ``## untyped`` last. With
+``BACKLINK_CONTEXT`` too, each line also has its context.
+
+.. code-block:: markdown
+
+   # Backlinks
+
+   ## note
+
+   - [Alpha](/alpha.md)
+
+   ## untyped
+
+   - [Dee](/dee.md)
+
+With either setting on, a run also opens every page that the pages it reads
+link to, so a changed line or type reaches the section it shows in. That
+makes hook runs a little slower.
+
+.. code-block:: bash
+
+   # .markdown_linker
+   BACKLINK_GROUP_BY_TYPE: true
+
+   # database
+   markdown_linker config set --in-db BACKLINK_GROUP_BY_TYPE=true
+
+.. _cfg-tag-pages-dir:
+
+TAG_PAGES_DIR
+~~~~~~~~~~~~~
+
+======================  ======================================================
+Type                    folder path, relative to ``ROOT_DIR``
+Default                 none (no tag pages)
+Flag                    none
+Database                yes
+======================  ======================================================
+
+Every run writes one page per tag to this folder, ``<folder>/<slug>.md``,
+listing the pages with that tag by title. The slug is the tag lowercased,
+with every run of other characters made a ``-`` (``Machine Learning`` ->
+``machine-learning.md``). Tags with the same slug (``Python``,
+``python``) share a page, under a ``## tag`` heading each.
+
+.. code-block:: markdown
+
+   ---
+   title: 'Tag: python'
+   description: Generated by markdown_linker. Edits are lost.
+   published: true
+   editor: markdown
+   id: markdown_linker-tag-python
+   backlink: false
+   lock: true
+   ---
+
+   - [Alpha](/alpha.md)
+   - [Beta](/beta.md)
+
+The rules:
+
+* A page is only written if it changed. Like the mind map, tag pages are
+  generated: never read as wiki pages, never tracked, and never linked
+  back to.
+* The whole folder is left out of runs, so keep your own pages elsewhere:
+  pages already in it are no longer read.
+* A page in the folder whose id starts ``markdown_linker-tag-`` and whose
+  tag is gone is deleted. Other files there are never touched.
+* The git hook stages written and deleted tag pages.
+* ``/``, ``.`` (the root itself) and non-text values are errors. ``..``
+  can't climb above the root.
+
+.. code-block:: bash
+
+   # .markdown_linker
+   TAG_PAGES_DIR: tags
+
+   # database
+   markdown_linker config set --in-db TAG_PAGES_DIR=tags
+
 Everything at once
 ------------------
 
@@ -427,10 +602,11 @@ parsed as YAML, and each key is logged:
    $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=w "BACKLINK_FILE_TYPES=[.md]" \
          CHANGE_ONLY=false TAG_CASE=lower "PAGE_TYPES=[note, quote, book]" \
          "EXTRA_PAGE_TYPES=[essay]" DEFAULT_TYPE=note TYPE_CHECK=false \
-         MINDMAP_PAGE_LOC=Mind_Map.md TEMPLATES_DIR=templates
+         MINDMAP_PAGE_LOC=Mind_Map.md TEMPLATES_DIR=templates PROPAGATE_TITLES=false \
+         BACKLINK_CONTEXT=true BACKLINK_GROUP_BY_TYPE=false TAG_PAGES_DIR=tags
    INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in /srv/.markdown_linker
    ...
-   INFO markdown_linker.settings: stored TEMPLATES_DIR = 'templates' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored TAG_PAGES_DIR = 'tags' in /srv/.markdown_linker
 
 The file it writes:
 
@@ -452,6 +628,10 @@ The file it writes:
    TYPE_CHECK: false
    MINDMAP_PAGE_LOC: Mind_Map.md
    TEMPLATES_DIR: templates
+   PROPAGATE_TITLES: false
+   BACKLINK_CONTEXT: true
+   BACKLINK_GROUP_BY_TYPE: false
+   TAG_PAGES_DIR: tags
 
 Every run flag, with its type and default, is in :doc:`running`. Exit
 codes are listed there too.
@@ -465,7 +645,7 @@ command that reads settings (exit code 1):
 .. code-block:: text
 
    $ markdown_linker -q
-   ERROR markdown_linker.main: database config table: unknown key 'SOM_VAR'. Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, TAG_CASE, TEMPLATES_DIR, TYPE_CHECK; remove it: markdown_linker config unset --in-db SOM_VAR
+   ERROR markdown_linker.main: database config table: unknown key 'SOM_VAR'. Valid keys: BACKLINK_CONTEXT, BACKLINK_FILE_TYPES, BACKLINK_GROUP_BY_TYPE, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, PROPAGATE_TITLES, ROOT_DIR, TAG_CASE, TAG_PAGES_DIR, TEMPLATES_DIR, TYPE_CHECK; remove it: markdown_linker config unset --in-db SOM_VAR
 
    $ markdown_linker -q        # .markdown_linker still has IGNORE_TYPE_CHECK
    ERROR markdown_linker.main: .markdown_linker: IGNORE_TYPE_CHECK was replaced by TYPE_CHECK (default false; TYPE_CHECK: true asks for or requires a type)

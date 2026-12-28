@@ -59,13 +59,30 @@ on conflict (unique_id) do update set
 
 UPSERT_LINK = """
 insert into linkage (source_id, source_to_target_link, target_id, status,
-                     is_backlink, can_backlink, update_datetime)
-values (?, ?, (select unique_id from md_tracker where file_path = ?), ?, ?, ?, ?)
+                     is_backlink, can_backlink, update_datetime, context)
+values (?, ?, (select unique_id from md_tracker where file_path = ?), ?, ?, ?, ?,
+        ?)
 on conflict (source_id, source_to_target_link, is_backlink) do update set
     target_id = excluded.target_id,
     status = excluded.status,
     can_backlink = excluded.can_backlink,
-    update_datetime = excluded.update_datetime
+    update_datetime = excluded.update_datetime,
+    context = excluded.context
+"""
+
+# The pages that link to page ``target_id``: {path: (type, context)}.
+LINKED_FROM = """
+select s.file_path, s.type, li.context
+from linkage li
+join md_tracker s on s.unique_id = li.source_id
+where li.target_id = ? and li.is_backlink = 0
+order by li.source_to_target_link
+"""
+
+TAGGED = """
+select pt.tag, mt.file_path, mt.title
+from page_tag pt
+join md_tracker mt on mt.unique_id = pt.page_id
 """
 
 DELETE_LINK = """
@@ -200,6 +217,7 @@ class PageDB:
         can_backlink: bool = False,
         status: str = "",
         delete: bool = False,
+        context: Optional[str] = None,
     ) -> None:
         """Create/update one linkage row, or delete it when ``delete``.
 
@@ -219,8 +237,28 @@ class PageDB:
                 source_to_target_link,
                 _file_part(source_to_target_link),
             ]
-            + [status, int(is_backlink), int(can_backlink), _now()],
+            + [status, int(is_backlink), int(can_backlink), _now(), context],
         )
+
+    def linked_from(
+        self, target_id: str
+    ) -> dict[str, tuple[Optional[str], Optional[str]]]:
+        """{path of a page linking to ``target_id``: (its type, the context
+        of its first link)}."""
+        found: dict[str, tuple[Optional[str], Optional[str]]] = {}
+        for row in self.db.sql(LINKED_FROM, [target_id]):
+            path, page_type, context = (
+                row["file_path"],
+                row["type"],
+                row["context"],
+            )
+            if path not in found or not found[path][1]:
+                found[path] = (page_type, context)
+        return found
+
+    def pull_tagged(self) -> list[Row]:
+        """(tag, file_path, title) for every tag on every tracked page."""
+        return self.db.sql(TAGGED)
 
     def delete_backlinks(self, source_id: str) -> None:
         """Delete every backlink row held by page ``source_id``."""

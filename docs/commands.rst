@@ -26,6 +26,10 @@ table (type, default, meaning) and more examples.
      - List broken links, unlinked pages, case-twin tags, untyped pages.
    * - :ref:`markdown_linker move <cmd-move>`
      - Move a page and rewrite every link to it.
+   * - :ref:`markdown_linker delete <cmd-delete>`
+     - Delete a page; list, or unlink, the links to it.
+   * - :ref:`markdown_linker mentions <cmd-mentions>`
+     - List (or link) other pages' titles written but not linked.
    * - :ref:`markdown_linker-hook <cmd-hook>`
      - Git pre-commit hook: run on the staged pages.
    * - :ref:`mdpage new <cmd-mdpage-new>`
@@ -234,6 +238,54 @@ Every option:
 Full table: :doc:`maintenance`.
 
 .. literalinclude:: _generated/cmd_move.txt
+   :language: text
+
+.. _cmd-delete:
+
+delete
+~~~~~~
+
+Delete a page (wiki path or file path). The links to it are listed and left
+broken, or with ``--unlink`` turned into their text.
+
+.. code-block:: bash
+
+   markdown_linker delete /Books/How_To_Read_A_Book.md --dry-run
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker delete <PAGE> --unlink \
+       --root Wiki --db Wiki/backlinks.db --dry-run -q
+
+Full table: :doc:`maintenance`.
+
+.. literalinclude:: _generated/cmd_delete.txt
+   :language: text
+
+.. _cmd-mentions:
+
+mentions
+~~~~~~~~
+
+List other pages' titles written in a page's text but not linked; ``--fix``
+links the first mention of each.
+
+.. code-block:: bash
+
+   markdown_linker mentions
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker mentions --fix --min-length 4 \
+       --root Wiki --db Wiki/backlinks.db -q
+
+Full table: :doc:`maintenance`.
+
+.. literalinclude:: _generated/cmd_mentions.txt
    :language: text
 
 .. _cmd-hook:

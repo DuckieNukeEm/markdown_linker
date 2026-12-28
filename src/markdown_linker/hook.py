@@ -111,7 +111,7 @@ def _hook() -> int:
         return 0
     options = options_from(
         settings,
-        markdown_list=tuple(pages),
+        markdown_list=tuple(pages) or None,  # only deletes: every page
         deleted_list=tuple(gone),
         change_only=False,  # the staged files decide
     )
@@ -128,8 +128,14 @@ def _hook() -> int:
         )
         return 1
     written = run(str(root), db_path, options)
+    files = [Path(format_abs_path(p, root)) for p in written]
+    kept = [str(f) for f in files if f.exists()]
+    if kept:
+        _git(repo, "add", "--", *kept)
+    gone = [str(f) for f in files if not f.exists()]  # stale tag pages
+    if gone:
+        _git(repo, "rm", "-q", "--cached", "--ignore-unmatch", "--", *gone)
     if written:
-        _git(repo, "add", "--", *(format_abs_path(p, root) for p in written))
         log.info("updated and staged %d page(s)", len(written))
     return 0
 

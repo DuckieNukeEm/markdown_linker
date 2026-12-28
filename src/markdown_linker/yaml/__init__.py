@@ -2,12 +2,14 @@
 
 from markdown_linker.yaml.yaml import (
     DEFAULT_PAGE_TYPES,
+    GENERATED_ID_PREFIX,
     TAG_CASES,
     YAML_FIELDS,
     FrontMatterError,
     apply_case,
     dict_to_yaml,
     is_false,
+    is_generated,
     is_true,
     normalize_type,
     parse_front_matter,
@@ -21,12 +23,14 @@ from markdown_linker.yaml.yaml import (
 
 __all__ = [
     "DEFAULT_PAGE_TYPES",
+    "GENERATED_ID_PREFIX",
     "TAG_CASES",
     "YAML_FIELDS",
     "FrontMatterError",
     "apply_case",
     "dict_to_yaml",
     "is_false",
+    "is_generated",
     "is_true",
     "normalize_type",
     "parse_front_matter",

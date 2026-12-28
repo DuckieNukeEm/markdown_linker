@@ -1,4 +1,5 @@
-"""``markdown_linker move OLD NEW``: move a page and rewrite every link to it.
+"""``markdown_linker move OLD NEW`` and ``delete PAGE``: rewrite every link
+to a page, then move or delete it.
 
 Every page under the wiki root is scanned (not the database, which may be
 stale). Links inside code are left alone; locked pages are never written.
@@ -9,21 +10,31 @@ from __future__ import annotations
 
 import logging
 import posixpath
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Optional
 
-from markdown_linker.markdown.links import REFERENCE, WIKI, Link, find_links
+from markdown_linker.markdown.links import (
+    DEFINITION,
+    REFERENCE,
+    WIKI,
+    Link,
+    find_links,
+)
+from markdown_linker.markdown.markdown import backlinks_span
 from markdown_linker.utils import format_abs_path, format_rel_path, list_files
 from markdown_linker.utils.paths import (
     LinkIndex,
     build_index,
+    is_skipped,
     locale_prefix,
     resolve_link,
     split_target,
 )
 from markdown_linker.yaml import (
     FrontMatterError,
+    is_generated,
     is_true,
     parse_front_matter,
     yaml_splitter,
@@ -33,7 +44,11 @@ log = logging.getLogger(__name__)
 
 
 class MoveError(ValueError):
-    """The move can't happen; nothing was changed."""
+    """The move (or delete) can't happen; nothing was changed."""
+
+
+# (start, end, replacement) for one link, or None to leave it alone.
+Edit = Callable[[Link], Optional[tuple[int, int, str]]]
 
 
 @dataclass(frozen=True)
@@ -79,35 +94,66 @@ def _new_target(link: Link, new: str, page_path: str, root: Path) -> str:
     return moved
 
 
-def rewrite_links(
+def edit_links(
     text: str,
-    old: str,
-    new: str,
+    target: str,
     root: Path,
-    page_path: str = "/",
-    index: Optional[LinkIndex] = None,
-) -> tuple[str, int]:
-    """``text`` (the page at ``page_path``) with every link to ``old``
-    pointing at ``new``, each kept in its written form; a reference link
-    follows its rewritten definition. Returns the text and how many links
-    (or definitions) changed."""
-    index = index or build_index(root)
-    pieces, last, count = [], 0, 0
+    page_path: str,
+    index: LinkIndex,
+    edit: Edit,
+) -> tuple[str, list[Link]]:
+    """``text`` (the page at ``page_path``) with ``edit`` applied to every
+    link that resolves to ``target``, and the links that changed. The
+    backlinks section is left to the run that follows."""
+    pieces, last, changed = [], 0, []
+    section = backlinks_span(text) or (len(text), len(text))
     for link in find_links(text):
-        if link.kind == REFERENCE:
+        if section[0] <= link.span[0] < section[1]:
             continue
         resolved = resolve_link(link.raw, page_path, root, index)
-        if split_target(resolved)[0] != old:
+        change = split_target(resolved)[0] == target and edit(link)
+        if not change or text[change[0] : change[1]] == change[2]:
             continue
+        start, end, new = change
+        pieces += [text[last:start], new]
+        last = end
+        changed.append(link)
+    return "".join(pieces) + text[last:], changed
+
+
+def move_edit(
+    old: str, new: str, root: Path, page_path: str, index: LinkIndex
+) -> Edit:
+    """An Edit that points a link at ``new`` in its written form."""
+
+    def move_one(link: Link) -> Optional[tuple[int, int, str]]:
+        if link.kind == REFERENCE:
+            return None  # its definition is rewritten
         if link.kind == WIKI:
-            moved = _wiki_name(link, new, old, index)
-            if moved == text[link.start : link.end]:
-                continue
-        else:
-            moved = _new_target(link, new, page_path, root)
-        pieces += [text[last : link.start], moved]
-        last, count = link.end, count + 1
-    return "".join(pieces) + text[last:], count
+            return link.start, link.end, _wiki_name(link, new, old, index)
+        return link.start, link.end, _new_target(link, new, page_path, root)
+
+    return move_one
+
+
+def unlink_edit(text: str, page_path: str, index: LinkIndex) -> Edit:
+    """An Edit that turns a link into the text it shows (an image's "!"
+    goes too) and deletes a definition's line."""
+
+    def unlink(link: Link) -> tuple[int, int, str]:
+        start, end = link.span
+        if link.kind == DEFINITION:
+            return start, end + (text[end : end + 1] == "\n"), ""
+        if text[start - 1 : start] == "!":
+            start -= 1
+        return start, end, text[link.text_span[0] : link.text_span[1]]
+
+    return unlink
+
+
+def link_uses(links: Iterable[Link]) -> int:
+    """How many of ``links`` are links (definitions are not)."""
+    return sum(link.kind != DEFINITION for link in links)
 
 
 def _front_matter(text: str) -> dict:
@@ -128,8 +174,68 @@ def _locked(text: str) -> bool:
         return True  # can't tell: treat as hands-off
 
 
+def read_wiki(
+    root: Path, skip: Iterable[str] = ()
+) -> tuple[dict[str, str], LinkIndex]:
+    """{wiki path: text} of every page under ``root`` (generated pages and
+    ``skip`` left out) and the link index for them."""
+    skip = tuple(skip)
+    texts = {}
+    for file in list_files(root, root, is_markdown=True):
+        path = format_rel_path(file, root)
+        text = Path(file).read_text(encoding="utf-8")
+        if not is_skipped(path, skip) and not _generated(text):
+            texts[path] = text
+    index = build_index(root, {p: _title(t) for p, t in texts.items()}, skip)
+    return texts, index
+
+
+def _generated(text: str) -> bool:
+    try:
+        return is_generated(_front_matter(text))
+    except FrontMatterError:
+        return False
+
+
+@dataclass(frozen=True)
+class EditPlan:
+    rewrites: list[Rewrite]  # pages to write
+    locked: list[Rewrite]  # pages that link too but are locked: not written
+
+
+def plan_edits(
+    root: Path,
+    target: str,
+    make_edit: Callable[[str, str, LinkIndex], Edit],
+    skip: Iterable[str] = (),
+    count: Callable[[list[Link]], int] = len,
+) -> EditPlan:
+    """Apply ``make_edit(text, page_path, index)`` to the links to ``target`` in
+    every page, in memory. ``count`` says how many links a page changes."""
+    texts, index = read_wiki(root, skip)
+    rewrites, locked = [], []
+    for path, text in texts.items():
+        new_text, changed = edit_links(
+            text, target, root, path, index, make_edit(text, path, index)
+        )
+        if not changed:
+            continue
+        rewrite = Rewrite(path, new_text, count(changed))
+        if _locked(text):
+            log.warning(
+                "%s is locked: its %d link(s) to %s were not changed",
+                path,
+                rewrite.links,
+                target,
+            )
+            locked.append(rewrite)
+        else:
+            rewrites.append(rewrite)
+    return EditPlan(rewrites, locked)
+
+
 def plan_move(
-    root: Path, old: str, new: str
+    root: Path, old: str, new: str, skip: Iterable[str] = ()
 ) -> tuple[list[Rewrite], list[str]]:
     """Check the move and work out every rewrite, without changing files.
 
@@ -142,34 +248,37 @@ def plan_move(
         raise MoveError(f"{old} does not exist under {root}")
     if Path(format_abs_path(new, root)).exists():
         raise MoveError(f"{new} already exists")
-    texts = {
-        format_rel_path(file, root): Path(file).read_text(encoding="utf-8")
-        for file in list_files(root, root, is_markdown=True)
-    }
-    index = build_index(root, {p: _title(t) for p, t in texts.items()})
-    rewrites, locked = [], []
-    for path, text in texts.items():
-        new_text, links = rewrite_links(text, old, new, root, path, index)
-        if not links:
-            continue
-        if _locked(text):
-            log.warning(
-                "%s is locked: its %d link(s) to %s were not changed",
-                path,
-                links,
-                old,
-            )
-            locked.append(path)
-            continue
-        rewrites.append(Rewrite(path, new_text, links))
-    return rewrites, locked
+
+    def make_edit(text: str, path: str, index: LinkIndex) -> Edit:
+        return move_edit(old, new, root, path, index)
+
+    plan = plan_edits(root, old, make_edit, skip)
+    return plan.rewrites, [r.path for r in plan.locked]
+
+
+def _write(root: Path, rewrites: list[Rewrite]) -> None:
+    for rewrite in rewrites:
+        target = Path(format_abs_path(rewrite.path, root))
+        target.write_text(rewrite.text, encoding="utf-8", newline="")
 
 
 def apply_move(root: Path, old: str, new: str, rewrites: list[Rewrite]) -> None:
     """Write the rewritten pages, then move OLD to NEW."""
-    for rewrite in rewrites:
-        target = Path(format_abs_path(rewrite.path, root))
-        target.write_text(rewrite.text, encoding="utf-8", newline="")
+    _write(root, rewrites)
     destination = Path(format_abs_path(new, root))
     destination.parent.mkdir(parents=True, exist_ok=True)
     Path(format_abs_path(old, root)).rename(destination)
+
+
+def plan_delete(root: Path, page: str, skip: Iterable[str] = ()) -> EditPlan:
+    """Every link to ``page`` (counted as links, not definitions), with the
+    pages as they would be with those links unlinked."""
+    if not Path(format_abs_path(page, root)).is_file():
+        raise MoveError(f"{page} does not exist under {root}")
+    return plan_edits(root, page, unlink_edit, skip, count=link_uses)
+
+
+def apply_delete(root: Path, page: str, rewrites: list[Rewrite]) -> None:
+    """Write the rewritten pages, then delete ``page``."""
+    _write(root, rewrites)
+    Path(format_abs_path(page, root)).unlink()

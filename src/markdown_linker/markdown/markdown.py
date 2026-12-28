@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from markdown_linker.markdown.code import mask_code
-from markdown_linker.markdown.links import link_finder
+from markdown_linker.markdown.links import link_contexts, link_finder
 from markdown_linker.utils import format_abs_path, format_rel_path
 from markdown_linker.utils.paths import LinkIndex, PathLike, resolve_link
 from markdown_linker.yaml import (
@@ -25,6 +25,20 @@ BACKLINKS_REGEX = re.compile(r"^# Backlinks[ \t]*(?:\r?\n|\Z)", re.M)
 # The backlinks section runs until the next top-level heading or end of file.
 NEXT_SECTION_REGEX = re.compile(r"^# ", re.M)
 BACKLINKS_HEADER = "# Backlinks\n\n"
+UNTYPED = "untyped"  # the group of pages with no type
+# A section written with BACKLINK_CONTEXT or BACKLINK_GROUP_BY_TYPE.
+DECORATED_REGEX = re.compile(r'^(?:## |- \[.*\]\(.*\): ")', re.M)
+
+
+def backlinks_span(text: str) -> Optional[tuple[int, int]]:
+    """(start, end) of the backlinks section: from its heading to the next
+    top-level heading or the end. None if there is none."""
+    searchable = mask_code(text, inline=False)
+    header = BACKLINKS_REGEX.search(searchable)
+    if not header:
+        return None
+    after = NEXT_SECTION_REGEX.search(searchable, header.end())
+    return header.start(), after.start() if after else len(text)
 
 
 def _empty_content() -> dict[str, str]:
@@ -49,7 +63,12 @@ class Page:
     root_dir: str
     rel_path: str = ""
     links: dict[str, str] = field(default_factory=dict)
+    link_contexts: dict[str, str] = field(default_factory=dict)  # see links
     backlinks: dict[str, str] = field(default_factory=dict)
+    # Set by weave.decorate: {backlink path: context line}, and {backlink
+    # path: its page's type} to group the section by type (None: no groups).
+    backlink_contexts: dict[str, str] = field(default_factory=dict)
+    backlink_types: Optional[dict[str, Optional[str]]] = None
     need_update: bool = False
     content: dict[str, str] = field(default_factory=_empty_content)
     front_matter: dict[str, Any] = field(default_factory=dict)
@@ -159,26 +178,31 @@ class Page:
         Text after the section (a later top-level heading) stays in core.
         """
         text = self.content["core"]
-        searchable = mask_code(text, inline=False)
-        header = BACKLINKS_REGEX.search(searchable)
-        if not header:
+        span = backlinks_span(text)
+        if not span:
             return text, ""
-        after = NEXT_SECTION_REGEX.search(searchable, header.end())
-        end = after.start() if after else len(text)
-        self.content["core"] = text[: header.start()] + text[end:]
-        self.content["backlinks"] = text[header.start() : end]
+        start, end = span
+        self.content["core"] = text[:start] + text[end:]
+        self.content["backlinks"] = text[start:end]
         return self.content["core"], self.content["backlinks"]
 
     def populate_links(self) -> None:
         self.links = link_finder(self.content["core"])
+        self.link_contexts = link_contexts(self.content["core"])
 
     def resolve_links(self, index: Optional[LinkIndex] = None) -> None:
-        """Key ``links`` by the wiki path each link points at (relative,
-        extension-less and [[wiki]] links included); see resolve_link."""
-        self.links = {
-            resolve_link(raw, self.rel_path, self.root_dir, index): title
-            for raw, title in self.links.items()
+        """Key ``links`` (and ``link_contexts``) by the wiki path each link
+        points at (relative, extension-less and [[wiki]] links included);
+        see resolve_link."""
+        resolved = {
+            raw: resolve_link(raw, self.rel_path, self.root_dir, index)
+            for raw in self.links
         }
+        self.links = {resolved[raw]: title for raw, title in self.links.items()}
+        contexts: dict[str, str] = {}
+        for raw, context in self.link_contexts.items():
+            contexts.setdefault(resolved.get(raw, raw), context)
+        self.link_contexts = contexts
 
     def backlink_finder(self) -> None:
         self.backlinks = link_finder(self.content["backlinks"])
@@ -204,15 +228,40 @@ class Page:
             del links[key]
             self.need_update = True
 
-    def create_backlink_section(self) -> str:
-        """Render BACKLINKS (sorted by title) into content['backlinks']."""
-        items = sorted(
-            f"- {format_link(title, path)}"
-            for path, title in self.backlinks.items()
+    def render_backlinks(self) -> str:
+        """The backlinks section: lines sorted by title, each with its
+        context if known, under ``## type`` headings if backlink_types."""
+        if not self.backlinks:
+            return ""
+        groups: dict[Optional[str], list[str]] = {}
+        for path, title in self.backlinks.items():
+            line = f"- {format_link(title, path)}"
+            if self.backlink_contexts.get(path):
+                line += f': "{self.backlink_contexts[path]}"'
+            types = self.backlink_types
+            group = None if types is None else types.get(path) or UNTYPED
+            groups.setdefault(group, []).append(line)
+        if self.backlink_types is None:
+            return BACKLINKS_HEADER + "\n".join(sorted(groups[None])) + "\n"
+        order = sorted(groups, key=lambda name: (name == UNTYPED, name))
+        return (
+            BACKLINKS_HEADER
+            + "\n\n".join(
+                f"## {name}\n\n" + "\n".join(sorted(groups[name]))
+                for name in order
+            )
+            + "\n"
         )
-        section = BACKLINKS_HEADER + "\n".join(items) + "\n" if items else ""
-        self.content["backlinks"] = section
-        return section
+
+    @property
+    def decorated(self) -> bool:
+        """Does the section as read have context lines or type headings?"""
+        return bool(DECORATED_REGEX.search(self.content["backlinks"]))
+
+    def create_backlink_section(self) -> str:
+        """Render the backlinks section into content['backlinks']."""
+        self.content["backlinks"] = self.render_backlinks()
+        return self.content["backlinks"]
 
     def save_to_disk(self) -> None:
         section = self.create_backlink_section()

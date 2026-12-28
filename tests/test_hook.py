@@ -170,3 +170,20 @@ def test_default_type_setting_lets_commit_through(repo: Repo) -> None:
     assert "type: note\n" in repo.read("a.md")
     assert "type: note\n" in repo.read("b.md")
     assert repo.staged() == {"a.md", "b.md"}
+
+
+def test_tag_pages_are_staged_and_removed(repo: Repo) -> None:
+    repo.write(
+        ".markdown_linker",
+        "SQLITE_DB_PATH: .git/backlinks.db\nTAG_PAGES_DIR: tags\n",
+    )
+    assert main([]) == 0
+    assert {"tags/t.md"} <= repo.staged()
+    repo.commit()
+    repo.write("a.md", repo.read("a.md").replace("tags: t", "tags: u"))
+    repo.write("b.md", repo.read("b.md").replace("tags: t", "tags: u"))
+    git(repo.path, "add", "a.md", "b.md")
+    assert main([]) == 0
+    assert not (repo.path / "tags" / "t.md").exists()
+    staged = git(repo.path, "diff", "--cached", "--name-status", "--no-renames")
+    assert "D\ttags/t.md" in staged and "A\ttags/u.md" in staged

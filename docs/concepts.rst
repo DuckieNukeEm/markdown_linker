@@ -195,10 +195,12 @@ Moving and deleting pages
 * **Moving:** use ``markdown_linker move OLD NEW`` (:doc:`maintenance`). It
   rewrites links in other pages too. Moving the file by hand leaves those
   links pointing at the old path.
-* **Deleting:** pass the old path with ``--deleted``, run with
-  ``--validate-database``, or commit the deletion with the
-  :doc:`git_hook`. The page's links and the backlinks it gave other pages
-  are removed.
+* **Deleting:** use ``markdown_linker delete PAGE`` (:doc:`maintenance`),
+  which lists the links to it and, with ``--unlink``, turns them into
+  plain text. A page deleted by hand: pass the old path with ``--deleted``,
+  run with ``--validate-database``, or commit the deletion with the
+  :doc:`git_hook`. Either way the page's links and the backlinks it gave
+  other pages are removed; links to it in other pages stay, broken.
 
 Python
 ------
