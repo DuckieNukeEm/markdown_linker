@@ -87,7 +87,12 @@ COMMANDS
                                          write .markdown_linker (or the DB)
   markdown_linker config unset KEY ... [--in-db]
   markdown_linker config show            every setting and where it's from
-  markdown_linker snippet                mind map viewer for Wiki.js Head HTML
+  markdown_linker mindmap [--page-loc PATH] [--dry-run]
+                                         write the mind map page now
+  markdown_linker mindmap --snippet      mind map viewer for Wiki.js Head HTML
+  markdown_linker mindmap -e [FORMAT] [-o FILE]
+                                         the graph as html (default), json,
+                                         dot or graphml
   markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]
                                          broken links, unlinked pages,
                                          case-twin tags, untyped pages
@@ -98,8 +103,6 @@ COMMANDS
                                          the links to it
   markdown_linker mentions [--fix] [--min-length N]
                                          titles written but not linked
-  markdown_linker export [--format json|dot|graphml|html] [-o FILE]
-                                         the mind map graph as a file
   FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
   (/notes/a.md).
 
@@ -160,7 +163,8 @@ MIND MAP
   graph in one ```json block. The page is generated, so markdown_linker never
   reads it as a wiki page. Unset or deleted: the page stops being updated,
   but the file is not removed. To draw it, paste the output of
-  markdown_linker snippet into Wiki.js Head HTML (see the README).
+  markdown_linker mindmap --snippet into Wiki.js Head HTML (see the
+  README).
 
 GIT PRE-COMMIT HOOK
   markdown_linker hook install     (or: markdown_linker init)

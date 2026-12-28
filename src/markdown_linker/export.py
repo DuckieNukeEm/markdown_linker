@@ -1,5 +1,5 @@
-"""``markdown_linker export``: the mind map graph as a file, no Wiki.js
-needed.
+"""``markdown_linker mindmap --export``: the mind map graph as a file, no
+Wiki.js needed (the command line is in ``mind_map/cli.py``).
 
 The graph is ``mind_map.build_graph`` over the database (read from a copy in
 memory, so the file is never changed). Formats: ``json`` (the graph as is),
@@ -9,21 +9,15 @@ Wiki.js viewer plus the data, in one page; it loads vis-network from a CDN).
 
 from __future__ import annotations
 
-import argparse
 import html
 import json
-import logging
-import sys
 import xml.etree.ElementTree as ET
-from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Mapping
 
 from markdown_linker.mind_map import build_graph, wikijs_snippet
-from markdown_linker.settings import SettingsError, locate
+from markdown_linker.settings import SettingsError
 from markdown_linker.sql import PageDB, SQLite
-
-log = logging.getLogger("markdown_linker.main")
 
 Graph = Mapping[str, Any]
 GRAPHML_NS = "http://graphml.graphdrawing.org/xmlns"
@@ -107,46 +101,17 @@ def render(graph: Graph, fmt: str) -> str:
     return FORMATS[fmt](graph)
 
 
-def read_graph(db_path: str) -> Graph:
-    """The mind map graph; SettingsError if the database doesn't exist."""
+def require_database(db_path: str) -> None:
+    """SettingsError if the database doesn't exist (none is created)."""
     if not Path(db_path).is_file():
         raise SettingsError(
             f"database {db_path} not found: run markdown_linker first"
         )
+
+
+def read_graph(db_path: str) -> Graph:
+    """The mind map graph; SettingsError if the database doesn't exist."""
+    require_database(db_path)
     with SQLite(db_path, in_memory=True) as database:
         page_db = PageDB(database)
         return build_graph(page_db.pull_md(), page_db.pull_mind_map())
-
-
-def cli(argv: Sequence[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="markdown_linker export",
-        description="Write the mind map graph (pages, links, tags) to a "
-        "file. Reads the database only.",
-    )
-    parser.add_argument(
-        "--format",
-        choices=FORMATS,
-        default="json",
-        help="json (default), dot (Graphviz), graphml, or html (a "
-        "standalone viewer)",
-    )
-    parser.add_argument(
-        "-o", "--output", metavar="FILE", help="write here (default stdout)"
-    )
-    parser.add_argument("--db", help="path of the SQLite database")
-    args = parser.parse_args(argv)
-    logging.basicConfig(format="%(levelname)s %(name)s: %(message)s")
-    try:
-        _, db_path = locate(args.db, Path.cwd())
-        text = render(read_graph(db_path), args.format)
-    except SettingsError as exc:
-        log.error("%s", exc)
-        return 1
-    if args.output is None:
-        sys.stdout.write(text)
-        return 0
-    out = Path(args.output)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(text, encoding="utf-8")
-    return 0

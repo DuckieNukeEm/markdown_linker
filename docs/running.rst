@@ -9,8 +9,8 @@ into every page that something links to. The code is ``run()`` in
 
 The other commands are on their own pages: ``init`` and ``hook install``
 in :doc:`git_hook`, ``config`` in
-:doc:`configuration`, ``snippet`` in :doc:`mind_map`, ``report`` and
-``move`` in :doc:`maintenance`, the hook in :doc:`git_hook`, and ``mdpage``
+:doc:`configuration`, ``mindmap`` in :doc:`mind_map`, ``report``,
+``move``, ``delete`` and ``mentions`` in :doc:`maintenance`, the hook in :doc:`git_hook`, and ``mdpage``
 in :doc:`mdpage`. :doc:`commands` lists them all.
 
 Example
@@ -67,7 +67,7 @@ Every run flag in one call. ``--dry-run`` keeps it from writing anything;
 
    $ markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
          --types .md --no-change-only --tag-case lower \
-         --mindmap-page-loc Mind_Map.md --default-type note --dry-run -q
+         --default-type note --dry-run -q
    DRY RUN: no pages written, no database changes kept.
 
    Pages: 4 would change
@@ -139,10 +139,6 @@ which types every page without asking anyway.
      - ``keep`` / ``lower`` / ``upper`` / ``proper``
      - ``keep``
      - Recase tags. See :ref:`TAG_CASE <cfg-tag-case>`.
-   * - ``--mindmap-page-loc``
-     - ``.md`` path from ``ROOT_DIR``
-     - none
-     - Write the mind map page there. See :doc:`mind_map`.
    * - ``--default-type``
      - string, one of ``PAGE_TYPES``
      - none
@@ -262,16 +258,21 @@ Every key, its type, and the full set of ``config`` commands are in
 Removed flags
 -------------
 
-These flags were replaced by subcommands or new flags. Using one exits with
-code 2 and names its replacement; nothing is read or written.
+These flags and commands were replaced by subcommands or new flags. Using
+one exits with code 2 and names its replacement; nothing is read or
+written.
 
 ==========================  ================================================
 Removed                     Use
 ==========================  ================================================
 ``--config K=V``            ``markdown_linker config set --in-db K=V``
 ``--del-config K``          ``markdown_linker config unset --in-db K``
-``--wikijs-snippet``        ``markdown_linker snippet``
-``--MINDMAP_PAGE_LOC``      ``--mindmap-page-loc``
+``--wikijs-snippet``        ``markdown_linker mindmap --snippet``
+``--MINDMAP_PAGE_LOC``      ``markdown_linker mindmap --page-loc PATH``
+                            (once), or ``config set MINDMAP_PAGE_LOC=PATH``
+``--mindmap-page-loc``      the same
+``snippet`` (command)       ``markdown_linker mindmap --snippet``
+``export`` (command)        ``markdown_linker mindmap --export [FORMAT]``
 ``--ignore-type-check``     ``--no-type-check`` (or nothing: it's the default)
 ``--no-ignore-type-check``  ``--type-check``
 ==========================  ================================================
@@ -289,7 +290,7 @@ Exit codes
 ====  =======================================================================
 Code  Meaning
 ====  =======================================================================
-0     Done (also for ``config`` and ``snippet``).
+0     Done (also for ``config`` and ``mindmap``).
 1     Settings error: no database path, a bad value, an unknown or reserved
       key, or an old ``.backlinks`` file that needs renaming.
 2     Two pages share an ``id`` (nothing was changed), bad arguments, or a

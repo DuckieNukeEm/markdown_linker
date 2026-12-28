@@ -46,8 +46,9 @@ Commands
    * - ``markdown_linker --dry-run``
      - Show what a run would change.
      - :doc:`dry_run`
-   * - ``markdown_linker snippet``
-     - Print the mind map viewer for Wiki.js.
+   * - ``markdown_linker mindmap``
+     - Write the mind map page now, print its Wiki.js viewer
+       (``--snippet``), or export the graph (``--export``).
      - :doc:`mind_map`
    * - ``markdown_linker report``
      - List broken links, orphans, tag case twins, untyped pages.
@@ -61,9 +62,6 @@ Commands
    * - ``markdown_linker mentions``
      - List (or ``--fix``) other pages' titles written but not linked.
      - :doc:`maintenance`
-   * - ``markdown_linker export``
-     - Write the mind map graph as json, dot, graphml or standalone html.
-     - :doc:`mind_map`
    * - ``markdown_linker-hook``
      - Git pre-commit hook.
      - :doc:`git_hook`
@@ -173,8 +171,6 @@ markdown_linker
      - :doc:`running`
    * - ``--tag-case``
      - :doc:`running`
-   * - ``--mindmap-page-loc``
-     - :doc:`mind_map`
    * - ``--default-type``
      - :doc:`types`
    * - ``--type-check`` / ``--no-type-check``
@@ -187,8 +183,8 @@ markdown_linker
      - :doc:`running`
 
 
-markdown_linker init / hook / config / snippet / report / move / delete / mentions / export
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+markdown_linker init / hook / config / mindmap / report / move / delete / mentions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -199,10 +195,13 @@ markdown_linker init / hook / config / snippet / report / move / delete / mentio
    * - ``config get KEY``, ``config set KEY=VALUE``, ``config unset KEY``,
        ``config show``, ``--in-db``, ``--db``, ``-h``
      - :doc:`configuration`
-   * - ``snippet``, ``-h``
+   * - ``mindmap``, ``--page-loc``, ``--snippet``, ``-e`` / ``--export``,
+       ``-o`` / ``--output``, ``--root``, ``--db``, ``--dry-run``, ``-q``,
+       ``-h``
      - :doc:`mind_map`
-   * - removed flags: ``--config``, ``--del-config``, ``--wikijs-snippet``,
-       ``--MINDMAP_PAGE_LOC``, ``--ignore-type-check``
+   * - removed: ``--config``, ``--del-config``, ``--wikijs-snippet``,
+       ``--MINDMAP_PAGE_LOC``, ``--mindmap-page-loc``,
+       ``--ignore-type-check``, the ``snippet`` and ``export`` commands
      - :doc:`running` (Removed flags)
    * - ``report --db``, ``--json``, ``--fail-on``, ``--refresh``, ``-h``
      - :doc:`maintenance`
@@ -214,8 +213,6 @@ markdown_linker init / hook / config / snippet / report / move / delete / mentio
    * - ``mentions``, ``--fix``, ``--min-length``, ``--root``, ``--db``,
        ``-q``, ``-h``
      - :doc:`maintenance`
-   * - ``export``, ``--format``, ``-o`` / ``--output``, ``--db``, ``-h``
-     - :doc:`mind_map`
    * - ``init``, ``--root``, ``--db``, ``--no-hook``, ``--no-run``,
        ``--force``, ``-h``
      - :doc:`git_hook`
@@ -282,7 +279,7 @@ Settings (``.markdown_linker`` keys)
      - ``--type-check``
      - :ref:`cfg-type-check`
    * - ``MINDMAP_PAGE_LOC``
-     - ``--mindmap-page-loc``
+     - none (``mindmap --page-loc`` writes it once)
      - :ref:`cfg-mindmap`
    * - ``TEMPLATES_DIR``
      - none (``mdpage new`` only)

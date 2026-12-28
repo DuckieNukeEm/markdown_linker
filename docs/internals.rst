@@ -12,7 +12,7 @@ Module             What it does
 =================  ==========================================================
 ``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI
                    and its subcommands (``init``, ``hook``, ``config``,
-                   ``snippet``, ``report``).
+                   ``report``).
 ``page_cli.py``    ``move``, ``delete`` and ``mentions``: their command
                    lines and follow-up runs. Loaded late by ``main``,
                    because it imports ``run`` from there.
@@ -42,9 +42,10 @@ Module             What it does
                    linked.
 ``titles.py``      ``PROPAGATE_TITLES``: retitle links to a renamed page.
 ``tag_pages.py``   ``TAG_PAGES_DIR``: write and clean up tag pages.
-``export.py``      ``markdown_linker export``: the mind map graph as json,
-                   dot, graphml or a standalone html page.
+``export.py``      ``mindmap --export``: the mind map graph as json, dot,
+                   graphml or a standalone html page.
 ``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
+                   ``cli.py`` is ``markdown_linker mindmap``.
 ``utils/``         Path helpers, and ``resolve_link``: turns any link as
                    written into a wiki path (``build_index`` for
                    wikilinks).

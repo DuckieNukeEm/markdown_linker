@@ -844,22 +844,22 @@ def test_cli_mind_map_from_config_then_deleted(wiki: Wiki) -> None:
     assert wiki.read(MAP) == before  # no longer generated (file is kept)
 
 
-def test_cli_mind_map_flag(wiki: Wiki) -> None:
-    assert (
-        cli([*wiki.args, "--mindmap-page-loc", "maps/mind-map.md", "-q"]) == 0
-    )
+def test_mindmap_page_loc_writes_once(wiki: Wiki) -> None:
+    assert cli([*wiki.args, "-q"]) == 0
+    assert cli(["mindmap", *wiki.args, "--page-loc", "maps/mind-map.md"]) == 0
     assert map_graph(wiki)["nodes"]
 
 
-def test_cli_rejects_bad_mind_map_page(wiki: Wiki) -> None:
-    assert cli([*wiki.args, "--mindmap-page-loc", "map.txt"]) == 1
+def test_mindmap_rejects_bad_page_loc(wiki: Wiki) -> None:
+    assert cli([*wiki.args, "-q"]) == 0
+    assert cli(["mindmap", *wiki.args, "--page-loc", "map.txt"]) == 1
 
 
 def test_cli_prints_wikijs_snippet_without_a_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)  # no .markdown_linker, no --db
-    assert cli(["snippet"]) == 0
+    assert cli(["mindmap", "--snippet"]) == 0
     out = capsys.readouterr().out
     assert "markdown_linker_mind_map" in out and "<script>" in out
     assert list(tmp_path.iterdir()) == []  # no DB created

@@ -55,7 +55,7 @@ would do. ``-q`` hides the log lines but not the report:
 
    $ markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
          --types .md --no-change-only --tag-case lower \
-         --mindmap-page-loc Mind_Map.md --default-type note --dry-run -q
+         --default-type note --dry-run -q
    DRY RUN: no pages written, no database changes kept.
    ...
 

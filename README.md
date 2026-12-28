@@ -82,7 +82,6 @@ existing `.markdown_linker` or hook.
 | `--deleted PATH ...` | Pages that were deleted or moved away (their old paths, as file or wiki paths). |
 | `--types EXT ...` | File types allowed to receive a backlinks section. Default `.md`. |
 | `--tag-case MODE` | Recase tags: `keep` (default), `lower`, `upper` or `proper`. See TAG CASE below. |
-| `--mindmap-page-loc PATH` | Write the mind map page here (`.md`, relative to the wiki root). Default: the `MINDMAP_PAGE_LOC` setting; no page if unset. See [Mind map in Wiki.js](#mind-map-in-wikijs). |
 | `--default-type TYPE` | Give every page this run reads that has no `type:` this type (one of `PAGE_TYPES`). Also the `DEFAULT_TYPE` setting. |
 | `--type-check` / `--no-type-check` | Ask for a type on untyped pages (with no terminal: stop, exit 3), or don't. Also the `TYPE_CHECK` setting, default `false`. |
 | `--dry-run` | Write nothing; print what would change. For each page: backlinks added (`+`), removed (`-`) or retitled (`~`), and front-matter changes. For each table (`md_tracker`, `linkage`, `page_tag`): the rows that would be inserted, updated (only the changed columns) or deleted. Timestamps and `config` are left out. |
@@ -100,14 +99,15 @@ existing `.markdown_linker` or hook.
 | `markdown_linker config unset KEY ... [--in-db]` | Remove settings. |
 | `markdown_linker config get KEY` | Print the value a run would use. |
 | `markdown_linker config show` | Print every setting and where it came from. |
-| `markdown_linker snippet` | Print the mind map viewer to paste into Wiki.js Head HTML. Needs no database. |
+| `markdown_linker mindmap [--page-loc PATH] [--dry-run]` | Write the mind map page now, from the database (default: the `MINDMAP_PAGE_LOC` setting). |
+| `markdown_linker mindmap --snippet` | Print the mind map viewer to paste into Wiki.js Head HTML. Needs no database. |
+| `markdown_linker mindmap -e [html\|json\|dot\|graphml] [-o FILE]` | Write the mind map graph to a file: a standalone viewer (default), data, Graphviz or GraphML. |
 | `markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]` | Broken links, unlinked pages, case-twin tags, untyped pages. `--json` for scripts; `--fail-on broken,orphans,case-tags,untyped` exits 4 when a chosen check finds something (for CI); `--refresh` runs first. |
 | `markdown_linker move OLD NEW` | Move a page and rewrite every link to it. |
 | `markdown_linker delete PAGE [--unlink]` | Delete a page; list the links to it, or turn them into text. |
 | `markdown_linker mentions [--fix] [--min-length N]` | List (or link) other pages' titles written but not linked. |
-| `markdown_linker export [--format json\|dot\|graphml\|html] [-o FILE]` | Write the mind map graph to a file: data, Graphviz, GraphML, or a standalone viewer. |
 
-Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`snippet`), `--MINDMAP_PAGE_LOC` (`--mindmap-page-loc`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
+Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`mindmap --snippet`), `--MINDMAP_PAGE_LOC` and `--mindmap-page-loc` (`mindmap --page-loc`, or the `MINDMAP_PAGE_LOC` setting), the `snippet` and `export` commands (`mindmap --snippet`, `mindmap --export`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
 
 Try `--dry-run` first: on the first run every page missing `id`, `backlink`
 or `lock` in its front matter gets them added.
@@ -136,7 +136,12 @@ COMMANDS
                                          write .markdown_linker (or the DB)
   markdown_linker config unset KEY ... [--in-db]
   markdown_linker config show            every setting and where it's from
-  markdown_linker snippet                mind map viewer for Wiki.js Head HTML
+  markdown_linker mindmap [--page-loc PATH] [--dry-run]
+                                         write the mind map page now
+  markdown_linker mindmap --snippet      mind map viewer for Wiki.js Head HTML
+  markdown_linker mindmap -e [FORMAT] [-o FILE]
+                                         the graph as html (default), json,
+                                         dot or graphml
   markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]
                                          broken links, unlinked pages,
                                          case-twin tags, untyped pages
@@ -147,8 +152,6 @@ COMMANDS
                                          the links to it
   markdown_linker mentions [--fix] [--min-length N]
                                          titles written but not linked
-  markdown_linker export [--format json|dot|graphml|html] [-o FILE]
-                                         the mind map graph as a file
   FILES, --deleted, OLD, NEW and PAGE take file paths or wiki paths
   (/notes/a.md).
 
@@ -210,7 +213,8 @@ MIND MAP
   graph in one ```json block. The page is generated, so markdown_linker never
   reads it as a wiki page. Unset or deleted: the page stops being updated,
   but the file is not removed. To draw it, paste the output of
-  markdown_linker snippet into Wiki.js Head HTML (see the README).
+  markdown_linker mindmap --snippet into Wiki.js Head HTML (see the
+  README).
 
 GIT PRE-COMMIT HOOK
   markdown_linker hook install     (or: markdown_linker init)
@@ -262,8 +266,9 @@ A backlinks section looks like this and is kept sorted by title:
 
 ## Mind map in Wiki.js
 
-Without Wiki.js, `markdown_linker export --format html -o mind_map.html` writes the
-same viewer and data to one file (also `json`, `dot`, `graphml`; see `docs/mind_map.rst`).
+Everything mind map is under `markdown_linker mindmap`. Without Wiki.js,
+`markdown_linker mindmap -e -o mind_map.html` writes the same viewer and data to one
+file (also `-e json`, `dot`, `graphml`; see `docs/mind_map.rst`).
 
 1. Choose where the page goes, relative to the wiki root:
    `markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
@@ -277,7 +282,7 @@ same viewer and data to one file (also `json`, `dot`, `graphml`; see `docs/mind_
    - Tag nodes: id `tag:<tag>`, so a tag never clashes with a page id.
    - Edges: `from`, `to`, `kind` (`linked` or `tag`).
    - Links to untracked pages are left out.
-3. Run `markdown_linker snippet` and paste its output into Wiki.js under
+3. Run `markdown_linker mindmap --snippet` and paste its output into Wiki.js under
    **Administration → Theme → Code Injection → Head HTML Injection**, then **Apply**.
    You do this once; the viewer then redraws the page from the current JSON on every
    visit. Page bodies can't do this themselves, because Wiki.js strips `<script>` from

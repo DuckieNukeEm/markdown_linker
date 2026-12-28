@@ -62,8 +62,11 @@ def test_bare_call_and_run_subcommand_both_run(wiki: Path, argv) -> None:
     [
         (["--config", "TAG_CASE=lower"], "config set"),
         (["--del-config", "TAG_CASE"], "config unset"),
-        (["--wikijs-snippet"], "snippet"),
-        (["--MINDMAP_PAGE_LOC", "m.md"], "--mindmap-page-loc"),
+        (["--wikijs-snippet"], "mindmap --snippet"),
+        (["--MINDMAP_PAGE_LOC", "m.md"], "mindmap --page-loc"),
+        (["--mindmap-page-loc", "m.md"], "mindmap --page-loc"),
+        (["snippet"], "mindmap --snippet"),
+        (["export", "--format", "dot"], "mindmap --export"),
         (["--ignore-type-check"], "--no-type-check"),
         (["--no-ignore-type-check"], "--type-check"),
         (["run", "--config=TAG_CASE=lower"], "config set"),
@@ -79,11 +82,11 @@ def test_removed_flags_exit_2_and_name_the_new_command(
     assert not (wiki.parent / "wiki.db").exists()
 
 
-def test_snippet_subcommand_needs_no_settings(
+def test_mindmap_snippet_needs_no_settings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert cli(["snippet"]) == 0
+    assert cli(["mindmap", "--snippet"]) == 0
     out = capsys.readouterr().out
     assert "markdown_linker_mind_map" in out and "<script>" in out
     assert list(tmp_path.iterdir()) == []

@@ -28,7 +28,7 @@ from markdown_linker.install import (
     install_hook,
     write_dotfile,
 )
-from markdown_linker.mind_map import wikijs_snippet, write_mind_map
+from markdown_linker.mind_map import write_mind_map
 from markdown_linker.page_type import (
     Ask,
     MissingTypeError,
@@ -386,13 +386,6 @@ def _parser() -> argparse.ArgumentParser:
         help="recase tags in the DB and in pages that are read (default keep)",
     )
     parser.add_argument(
-        "--mindmap-page-loc",
-        dest="mindmap_page_loc",
-        metavar="PATH",
-        help="write the mind map page here (.md, relative to ROOT_DIR); "
-        "default MINDMAP_PAGE_LOC, none if unset",
-    )
-    parser.add_argument(
         "--default-type",
         metavar="TYPE",
         help="give pages with no type this type (one of PAGE_TYPES)",
@@ -578,15 +571,6 @@ def _print_config(
         print(f"{key} = {_show_value(values.get(key))}  (from {source})")
 
 
-def _snippet_cli(argv: Sequence[str]) -> int:
-    argparse.ArgumentParser(
-        prog="markdown_linker snippet",
-        description="Print the mind map viewer for Wiki.js Head HTML.",
-    ).parse_args(argv)
-    print(wikijs_snippet(), end="")  # stdout is the product: no logging
-    return 0
-
-
 def _init_cli(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markdown_linker init",
@@ -679,24 +663,34 @@ COMMANDS = {
     "init": _init_cli,
     "hook": _hook_cli,
     "config": _config_cli,
-    "snippet": _snippet_cli,
     "report": _report_cli,
     "move": _late("page_cli", "move_cli"),
     "delete": _late("page_cli", "delete_cli"),
     "mentions": _late("page_cli", "mentions_cli"),
-    "export": _late("export", "cli"),
+    "mindmap": _late("mind_map.cli", "cli"),
+}
+_MAP_PAGE = (
+    "markdown_linker mindmap --page-loc PATH (once), or "
+    "config set MINDMAP_PAGE_LOC=PATH (every run)"
+)
+REMOVED_COMMANDS = {
+    "snippet": "markdown_linker mindmap --snippet",
+    "export": "markdown_linker mindmap --export [FORMAT]",
 }
 REMOVED_FLAGS = {
     "--config": "markdown_linker config set --in-db KEY=VALUE",
     "--del-config": "markdown_linker config unset --in-db KEY",
-    "--wikijs-snippet": "markdown_linker snippet",
-    "--MINDMAP_PAGE_LOC": "--mindmap-page-loc",
+    "--wikijs-snippet": "markdown_linker mindmap --snippet",
+    "--MINDMAP_PAGE_LOC": _MAP_PAGE,
+    "--mindmap-page-loc": _MAP_PAGE,
     "--ignore-type-check": "--no-type-check (off is now the default)",
     "--no-ignore-type-check": "--type-check",
 }
 
 
 def _removed_flag(argv: Sequence[str]) -> Optional[str]:
+    if argv and argv[0] in REMOVED_COMMANDS:
+        return f"{argv[0]} was removed: use {REMOVED_COMMANDS[argv[0]]}"
     for arg in argv:
         flag = arg.split("=", 1)[0]
         if flag in REMOVED_FLAGS:
@@ -725,7 +719,6 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
                 TYPES_KEY: args.types,
                 CHANGE_ONLY_KEY: args.change_only,
                 TAG_CASE_KEY: args.tag_case,
-                MINDMAP_KEY: args.mindmap_page_loc,
                 DEFAULT_TYPE_KEY: args.default_type,
                 TYPE_CHECK_KEY: args.type_check,
             },

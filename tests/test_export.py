@@ -1,14 +1,9 @@
-"""``markdown_linker export --format json|dot|graphml|html [-o FILE]``."""
+"""The export renderers (``markdown_linker mindmap --export``)."""
 
 import json
 import xml.etree.ElementTree as ET
-from pathlib import Path
-
-import pytest
-from conftest import md_page
 
 from markdown_linker.export import render
-from markdown_linker.main import cli
 from markdown_linker.mind_map import MARKER
 
 GRAPH = {
@@ -72,43 +67,3 @@ def test_html_holds_viewer_and_escaped_data() -> None:
     assert 'var MARKER = "markdown_linker_mind_map";' in text  # the viewer
     start = text.index('<pre><code class="language-json">')
     assert "B &amp; &lt;c&gt;" in text[start:]  # data can't break the page
-
-
-@pytest.fixture
-def wiki(site) -> Path:
-    root = site()
-    (root / "a.md").write_text(
-        md_page("a", "Alpha", "[B](/b.md)\n", "tags: x\n")
-    )
-    (root / "b.md").write_text(md_page("b", "Beta"))
-    assert cli(["-q"]) == 0
-    return root
-
-
-def test_cli_prints_json(wiki: Path, capsys: pytest.CaptureFixture) -> None:
-    capsys.readouterr()
-    assert cli(["export"]) == 0
-    graph = json.loads(capsys.readouterr().out)
-    assert {n["title"] for n in graph["nodes"]} == {"Alpha", "Beta", "x"}
-    assert len(graph["edges"]) == 2
-
-
-def test_cli_writes_file_and_leaves_db_alone(wiki: Path) -> None:
-    db = wiki.parent / "wiki.db"
-    before = db.read_bytes()
-    assert cli(["export", "--format", "dot", "-o", "out/map.dot"]) == 0
-    assert '"a" -> "b";' in (wiki.parent / "out" / "map.dot").read_text()
-    assert db.read_bytes() == before
-
-
-def test_cli_missing_database(site, caplog: pytest.LogCaptureFixture) -> None:
-    root = site()
-    assert cli(["export"]) == 1
-    assert "run markdown_linker first" in caplog.text
-    assert not (root.parent / "wiki.db").exists()
-
-
-def test_cli_rejects_unknown_format(site) -> None:
-    site()
-    with pytest.raises(SystemExit):
-        cli(["export", "--format", "png"])

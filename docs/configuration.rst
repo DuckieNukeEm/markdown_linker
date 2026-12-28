@@ -375,7 +375,7 @@ MINDMAP_PAGE_LOC
 ======================  ======================================================
 Type                    ``.md`` path, relative to ``ROOT_DIR``
 Default                 none (no mind map page)
-Flag                    ``--mindmap-page-loc PATH``
+Flag                    none (``mindmap --page-loc PATH`` writes it once)
 Database                yes
 ======================  ======================================================
 
@@ -392,8 +392,8 @@ empty value turns it off. See :doc:`mind_map`.
    # database
    markdown_linker config set --in-db MINDMAP_PAGE_LOC=maps/mind-map.md
 
-   # flag
-   markdown_linker --mindmap-page-loc maps/mind-map.md
+   # once, without storing it
+   markdown_linker mindmap --page-loc maps/mind-map.md
 
 .. _cfg-templates-dir:
 

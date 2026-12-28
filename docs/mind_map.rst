@@ -10,8 +10,10 @@ them, and their tags. It has two halves:
    (``src/markdown_linker/mind_map/wikijs_head.html``). It has to live in
    Wiki.js because Wiki.js strips ``<script>`` from page content.
 
-Without Wiki.js, ``markdown_linker export`` writes the same graph to a file:
-a standalone HTML viewer, JSON, Graphviz or GraphML (see `Export`_).
+Everything is under one subcommand, ``markdown_linker mindmap``: write the
+page now, print the viewer (``--snippet``), or, without Wiki.js, write the
+graph to a file with ``--export``: a standalone HTML viewer, JSON, Graphviz
+or GraphML (see `Export`_). Code: ``src/markdown_linker/mind_map/cli.py``.
 
 Example
 -------
@@ -20,7 +22,7 @@ Example
 
    markdown_linker config set MINDMAP_PAGE_LOC=Mind_Map.md  # 1. turn it on
    markdown_linker                                          # 2. writes /Mind_Map.md
-   markdown_linker snippet                                  # 3. copy this output
+   markdown_linker mindmap --snippet                        # 3. copy this output
 
 Paste the output of step 3 into Wiki.js under **Administration → Theme →
 Code Injection → Head HTML Injection** and click **Apply**. Open
@@ -31,46 +33,91 @@ Every option
 
 .. code-block:: bash
 
-   # .markdown_linker
-   MINDMAP_PAGE_LOC: maps/mind-map.md
-
-   # same, written by the tool (or --in-db for the database)
+   # turn the page on for every run (or --in-db for the database)
    markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md
 
-   # or for one run
-   markdown_linker --mindmap-page-loc maps/mind-map.md
-
-   # turn it off
-   markdown_linker config unset MINDMAP_PAGE_LOC
+   # write the page now, from the database (once; --page-loc isn't stored)
+   markdown_linker mindmap --page-loc maps/mind-map.md --root Wiki --db Wiki/backlinks.db --dry-run -q
 
    # print the viewer
-   markdown_linker snippet
+   markdown_linker mindmap --snippet
+
+   # export (see Export below)
+   markdown_linker mindmap --export graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+
+   # turn the page off
+   markdown_linker config unset MINDMAP_PAGE_LOC
+
+``mindmap`` has three modes: no mode flag writes the page, ``--snippet``
+prints the viewer, ``--export`` writes a file. ``--snippet`` and
+``--export`` together are a usage error (exit 2).
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 18 12 40
+   :widths: 24 18 18 40
 
    * - Option
      - Type
      - Default
      - Meaning
-   * - ``MINDMAP_PAGE_LOC``, ``--mindmap-page-loc``
+   * - ``MINDMAP_PAGE_LOC`` (setting)
      - ``.md`` path from ``ROOT_DIR``
      - none
-     - Where to write the page. Unset or empty: no page. ``..`` can't climb
-       above the root; anything not ending in ``.md`` is an error. See
-       :ref:`MINDMAP_PAGE_LOC <cfg-mindmap>`.
-   * - ``markdown_linker snippet``
-     - subcommand
-     -
+     - Where every run writes the page. Unset or empty: no page. ``..``
+       can't climb above the root; anything not ending in ``.md`` is an
+       error. See :ref:`MINDMAP_PAGE_LOC <cfg-mindmap>`.
+   * - ``--page-loc``
+     - ``.md`` path from ``ROOT_DIR``
+     - ``MINDMAP_PAGE_LOC``
+     - Write the page here, this time only. With neither set:
+       exit 1, "set MINDMAP_PAGE_LOC or pass --page-loc". Replaces the run
+       flag ``--mindmap-page-loc``.
+   * - ``--snippet``
+     - flag
+     - off
      - Print the viewer (HTML + JS) to stdout. Needs no database or
-       ``.markdown_linker``. Replaces ``--wikijs-snippet``.
-       ``-h`` / ``--help`` after ``snippet`` prints its help.
+       ``.markdown_linker``. Replaces ``snippet`` and ``--wikijs-snippet``.
+   * - ``-e``, ``--export``
+     - ``html``, ``json``, ``dot`` or ``graphml`` (optional)
+     - ``html`` when given bare
+     - Write the graph instead of the page. See `Export`_. Replaces
+       ``export``.
+   * - ``-o``, ``--output``
+     - path
+     - stdout
+     - With ``--export``: write to this file. Missing folders are created;
+       an existing file is replaced. Without ``--export``: exit 2.
+   * - ``--root``
+     - path
+     - ``ROOT_DIR``
+     - The wiki root (where the page is written).
+   * - ``--db``
+     - path
+     - ``SQLITE_DB_PATH``
+     - The database to read. If it doesn't exist, that's an error (exit 1,
+       "run markdown_linker first"), and nothing is created.
+   * - ``--dry-run``
+     - flag
+     - off
+     - Print ``would write PATH`` or ``unchanged PATH``; write nothing.
+   * - ``-q``, ``--quiet``
+     - flag
+     - off
+     - Only print warnings and errors (the result line still prints).
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
+
+Writing the page with ``mindmap`` prints ``wrote PATH`` or, if the graph
+is the same, ``unchanged PATH`` (the file isn't touched). It reads the
+database as it is, so run ``markdown_linker`` first for fresh data. Every
+mode reads a copy of the database in memory: the file is never changed.
 
 Behaviour:
 
-* The page is rewritten only when the graph changes. The :doc:`git_hook`
-  stages it.
+* With ``MINDMAP_PAGE_LOC`` set, every run rewrites the page, only when
+  the graph changes. The :doc:`git_hook` stages it.
 * Don't edit it; edits are overwritten. It's ``lock: true`` and
   ``backlink: false``, and runs never read it as a wiki page.
 * Turning it off leaves the file in place. Delete it yourself.
@@ -202,47 +249,15 @@ has the JSON block.
 Export
 ------
 
-``markdown_linker export`` writes the graph to a file, for use outside
-Wiki.js. It reads the database only (a copy in memory, so the file is never
-changed). Code: ``src/markdown_linker/export.py``.
+``markdown_linker mindmap --export [FORMAT]`` writes the graph to a file,
+for use outside Wiki.js. Bare ``--export`` (or ``-e``) means ``html``.
+Options: the table above (``--output``, ``--db``). Code:
+``src/markdown_linker/export.py``.
 
 .. code-block:: text
 
-   $ markdown_linker export --format html -o mind_map.html
-   $ markdown_linker export --format dot | dot -Tsvg > mind_map.svg
-
-Every option:
-
-.. code-block:: bash
-
-   markdown_linker export --format graphml -o out/mind_map.graphml --db Wiki/backlinks.db
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 16 24 40
-
-   * - Option
-     - Type
-     - Default
-     - Meaning
-   * - ``--format``
-     - ``json``, ``dot``, ``graphml`` or ``html``
-     - ``json``
-     - What to write; see the table below.
-   * - ``-o``, ``--output``
-     - path
-     - stdout
-     - Write to this file. Missing folders are created; an existing file
-       is replaced.
-   * - ``--db``
-     - path
-     - ``SQLITE_DB_PATH``
-     - The database to read. If it doesn't exist, that's an error (exit 1,
-       "run markdown_linker first"), and nothing is created.
-   * - ``-h``, ``--help``
-     - flag
-     -
-     - Print the help, then exit.
+   $ markdown_linker mindmap -e -o mind_map.html
+   $ markdown_linker mindmap --export dot | dot -Tsvg > mind_map.svg
 
 =============  =================================================================
 Format         What you get
@@ -259,8 +274,9 @@ Format         What you get
                which only works when served from the wiki.
 =============  =================================================================
 
-Exit codes: 0 (written), 1 (no database path, or the database doesn't
-exist), 2 (bad arguments). Python: ``markdown_linker.export.read_graph(db_path)``
+Exit codes, every mode: 0 (written, unchanged, or printed), 1 (no
+database path, the database doesn't exist, or no page location), 2 (bad
+arguments). Python: ``markdown_linker.export.read_graph(db_path)``
 and ``render(graph, fmt)``.
 
 Troubleshooting

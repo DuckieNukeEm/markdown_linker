@@ -20,8 +20,9 @@ table (type, default, meaning) and more examples.
      - Read pages, record their links, write ``# Backlinks`` sections.
    * - :ref:`markdown_linker config <cmd-config>`
      - ``get``, ``set``, ``unset``, ``show`` settings.
-   * - :ref:`markdown_linker snippet <cmd-snippet>`
-     - Print the mind map viewer for Wiki.js.
+   * - :ref:`markdown_linker mindmap <cmd-mindmap>`
+     - Write the mind map page now, print its Wiki.js viewer, or export
+       the graph (html, json, dot, graphml).
    * - :ref:`markdown_linker report <cmd-report>`
      - List broken links, unlinked pages, case-twin tags, untyped pages.
    * - :ref:`markdown_linker move <cmd-move>`
@@ -30,8 +31,6 @@ table (type, default, meaning) and more examples.
      - Delete a page; list, or unlink, the links to it.
    * - :ref:`markdown_linker mentions <cmd-mentions>`
      - List (or link) other pages' titles written but not linked.
-   * - :ref:`markdown_linker export <cmd-export>`
-     - Write the mind map graph as json, dot, graphml or standalone html.
    * - :ref:`markdown_linker-hook <cmd-hook>`
      - Git pre-commit hook: run on the staged pages.
    * - :ref:`mdpage new <cmd-mdpage-new>`
@@ -119,7 +118,7 @@ Every option:
 
    markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
        --types .md --no-change-only --tag-case lower \
-       --mindmap-page-loc Mind_Map.md --default-type note --type-check \
+       --default-type note --type-check \
        --dry-run -q
 
 ``--validate-database`` is left out above: it reads every page, so
@@ -176,21 +175,32 @@ Keys, types and sample output: :doc:`configuration`.
 .. literalinclude:: _generated/cmd_config_show.txt
    :language: text
 
-.. _cmd-snippet:
+.. _cmd-mindmap:
 
-snippet
+mindmap
 ~~~~~~~
 
-Print the HTML that draws the mind map, for Wiki.js **Head HTML**. Nothing
-else is read or written; it needs no settings.
+Everything mind map. Without a mode flag, write the page at
+``MINDMAP_PAGE_LOC`` (or ``--page-loc``) now, from the database.
+``--snippet`` prints the viewer for Wiki.js **Head HTML** (no settings
+needed). ``--export [FORMAT]`` writes the graph: ``html`` (bare ``-e``),
+``json``, ``dot`` or ``graphml``.
 
 .. code-block:: bash
 
-   markdown_linker snippet > head.html
+   markdown_linker mindmap --snippet > head.html
+   markdown_linker mindmap -e -o mind_map.html
 
-Details: :doc:`mind_map`.
+Every option:
 
-.. literalinclude:: _generated/cmd_snippet.txt
+.. code-block:: bash
+
+   markdown_linker mindmap --page-loc maps/mind-map.md --root Wiki --db Wiki/backlinks.db --dry-run -q
+   markdown_linker mindmap --export graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+
+Full table: :doc:`mind_map`.
+
+.. literalinclude:: _generated/cmd_mindmap.txt
    :language: text
 
 .. _cmd-report:
@@ -288,29 +298,6 @@ Every option:
 Full table: :doc:`maintenance`.
 
 .. literalinclude:: _generated/cmd_mentions.txt
-   :language: text
-
-.. _cmd-export:
-
-export
-~~~~~~
-
-Write the mind map graph (pages, links, tags) to a file. Reads the database
-only.
-
-.. code-block:: bash
-
-   markdown_linker export --format html -o mind_map.html
-
-Every option:
-
-.. code-block:: bash
-
-   markdown_linker export --format graphml -o out/mind_map.graphml --db Wiki/backlinks.db
-
-Full table: :doc:`mind_map` (Export).
-
-.. literalinclude:: _generated/cmd_export.txt
    :language: text
 
 .. _cmd-hook:
