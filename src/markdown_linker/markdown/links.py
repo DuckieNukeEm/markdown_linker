@@ -1,0 +1,123 @@
+"""Find every link in a page's text, with where its target is written.
+
+Four forms, outside code:
+
+* inline ``[text](target "tip")`` (also ``![image](...)``)
+* wikilinks ``[[Name]]``, ``[[Name#anchor]]``, ``[[Name|text]]``
+* reference links ``[text][label]``, ``[text][]`` and ``[text]``, through a
+  definition ``[label]: target "tip"`` (labels ignore case and spacing)
+* the definitions themselves, kept so ``move`` can rewrite their target
+
+Each form is blanked out of the search text once found, so a later pattern
+can't match inside it (``[x](/a.md)`` is not also a shortcut ``[x]``).
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Iterator
+
+from markdown_linker.markdown.code import _blank, mask_code
+
+# [title](target) where target is <anything> or a run of non-space chars
+# with balanced parentheses, optionally followed by a "tooltip".
+LINK_REGEX = re.compile(
+    r"\[([^\]]+)\]\(\s*"
+    r"(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))"
+    r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
+)
+WIKILINK_REGEX = re.compile(
+    r"\[\[([^\[\]|#\n]+)(#[^\[\]|\n]*)?(?:\|([^\[\]\n]+))?\]\]"
+)
+DEFINITION_REGEX = re.compile(
+    r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))"
+    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$""",
+    re.M,
+)
+FULL_REFERENCE_REGEX = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")
+SHORTCUT_REFERENCE_REGEX = re.compile(r"(?<![\]\\])\[([^\]\n]+)\](?![\[(:])")
+
+INLINE, WIKI, DEFINITION, REFERENCE = (
+    "inline",
+    "wiki",
+    "definition",
+    "reference",
+)
+
+
+@dataclass(frozen=True)
+class Link:
+    """One link. ``raw`` is the target as written (``[[Name#a]]`` for a
+    wikilink). ``start``/``end`` span the text ``move`` rewrites: the target
+    (inside any <>) for inline links and definitions, the name for
+    wikilinks; a reference use has no span of its own (-1)."""
+
+    kind: str
+    title: str
+    raw: str
+    start: int
+    end: int
+    angled: bool = False
+
+
+def _label(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+def _target(
+    match: re.Match, angled: int, bare: int
+) -> tuple[str, int, int, bool]:
+    group = angled if match.group(angled) else bare
+    return (
+        match.group(group),
+        match.start(group),
+        match.end(group),
+        group == angled,
+    )
+
+
+def find_links(text: str) -> list[Link]:
+    """Every link in ``text`` (code excluded), in the order written."""
+    found, masked = [], mask_code(text)
+
+    def take(regex: re.Pattern) -> Iterator[re.Match]:
+        nonlocal masked
+        matches = list(regex.finditer(masked))
+        masked = _blank(masked, [m.span() for m in matches])
+        return iter(matches)
+
+    for m in take(WIKILINK_REGEX):
+        name = m.group(1).strip()
+        raw = f"[[{name}{m.group(2) or ''}]]"
+        title = (m.group(3) or name).strip()
+        found.append(Link(WIKI, title, raw, m.start(1), m.end(1)))
+    for m in take(LINK_REGEX):
+        raw, start, end, angled = _target(m, 2, 3)
+        found.append(Link(INLINE, m.group(1), raw, start, end, angled))
+    definitions = {}
+    for m in take(DEFINITION_REGEX):
+        raw, start, end, angled = _target(m, 2, 3)
+        definitions.setdefault(_label(m.group(1)), raw)
+        found.append(Link(DEFINITION, m.group(1), raw, start, end, angled))
+    for regex in (FULL_REFERENCE_REGEX, SHORTCUT_REFERENCE_REGEX):
+        for m in take(regex):
+            full = regex is FULL_REFERENCE_REGEX and m.group(2)  # not [x][]
+            label = _label(m.group(2) if full else m.group(1))
+            if label in definitions:
+                found.append(
+                    Link(
+                        REFERENCE, m.group(1), definitions[label], m.start(), -1
+                    )
+                )
+    return sorted(found, key=lambda link: link.start)
+
+
+def link_finder(text: str) -> dict[str, str]:
+    """{target as written: title} for every link in ``text`` (code
+    excluded; a trailing tooltip dropped; definitions aren't links)."""
+    return {
+        link.raw: link.title
+        for link in find_links(text)
+        if link.kind != DEFINITION
+    }

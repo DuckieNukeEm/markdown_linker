@@ -50,8 +50,8 @@ Wiki path
    ``/notes/beta.md``. Links, the database, ``FILES`` arguments and
    ``--deleted`` all use wiki paths.
 Link
-   Markdown's ``[text](target)``. A target with spaces is written
-   ``[text](</a b.md>)``.
+   Markdown's ``[text](target)``, a ``[[wikilink]]``, or a reference link
+   ``[text][label]``. All forms are listed under Links below.
 Backlink
    A line in page B's ``# Backlinks`` section, pointing at page A, because A
    links to B.
@@ -59,19 +59,54 @@ Backlink
 Links
 -----
 
-========================================  ==================================
-Link in the page                          Result
-========================================  ==================================
-``[Beta](/notes/beta.md)``                link to ``/notes/beta.md``; Beta
-                                          gets a backlink
-``[Beta](/notes/beta.md#intro)``          same page; the ``#anchor`` is kept
-                                          in the database
-``[Beta](</notes/my beta.md>)``           link to ``/notes/my beta.md``
-``[Docs](https://example.com)``           recorded, never a backlink
-``[x](/missing.md)``                      recorded as broken; listed by
-                                          ``markdown_linker report``
-anything in a code block or inline code   ignored
-========================================  ==================================
+Every form below is found, outside code. Each target is resolved to a wiki
+path, which is what the database stores and what ``report`` lists. The
+examples are written in ``/notes/alpha.md``, with ``/notes/beta.md`` on
+disk.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 44 56
+
+   * - Written
+     - Resolves to
+   * - ``[Beta](/notes/beta.md)``
+     - ``/notes/beta.md``
+   * - ``[Beta](/notes/beta.md#intro)``
+     - ``/notes/beta.md#intro`` (the anchor is kept)
+   * - ``[Beta](beta.md)``, ``[Beta](./beta.md)``
+     - ``/notes/beta.md``: relative to the linking page's folder
+   * - ``[Beta](../notes/beta.md)``
+     - ``/notes/beta.md``
+   * - ``[Beta](/notes/beta)``, ``[Beta](beta)``
+     - ``/notes/beta.md``: ``.md`` is added when the file has it (Wiki.js
+       leaves it off)
+   * - ``[Beta](/en/notes/beta)``
+     - ``/notes/beta.md``: a Wiki.js locale prefix (``/en``, ``/pt-br``)
+       is dropped when the path only exists without it
+   * - ``[Beta](notes/beta.md)`` in ``/x/y.md``
+     - ``/notes/beta.md``: a relative path that doesn't exist from the
+       page's folder is tried from the root (older wikis wrote these)
+   * - ``[Beta](</notes/my beta.md>)``
+     - ``/notes/my beta.md``
+   * - ``[[beta]]``, ``[[Beta|text]]``, ``[[beta#intro]]``
+     - ``/notes/beta.md``: a wikilink matches a file name without ``.md``
+       (case-insensitive), else a page ``title``. Two matches is
+       ambiguous: the link stays broken and a warning names both.
+   * - ``[[notes/beta]]``, ``[[pic.png]]``
+     - a path from the root; any file by its full name
+   * - ``[text][b]``, ``[b][]``, ``[b]`` with ``[b]: beta.md`` anywhere
+     - ``/notes/beta.md``: reference links use their definition's target
+       (labels ignore case). ``[b]`` with no definition is plain text.
+   * - ``[Docs](https://example.com)``
+     - recorded as is, never a backlink
+   * - ``[x](/missing.md)``
+     - recorded as written, as broken; listed by ``markdown_linker report``
+
+The text in the page is never changed by a run; only ``move`` rewrites
+links, keeping each one's form (relative stays relative, no ``.md`` stays
+without, wikilinks get the new file name). Backlinks sections always use
+``[Title](/absolute/path.md)``.
 
 The backlinks section
 ---------------------

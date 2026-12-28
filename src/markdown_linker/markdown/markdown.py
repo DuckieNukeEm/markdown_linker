@@ -7,8 +7,9 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from markdown_linker.markdown.code import mask_code
+from markdown_linker.markdown.links import link_finder
 from markdown_linker.utils import format_abs_path, format_rel_path
-from markdown_linker.utils.paths import PathLike
+from markdown_linker.utils.paths import LinkIndex, PathLike, resolve_link
 from markdown_linker.yaml import (
     FrontMatterError,
     dict_to_yaml,
@@ -20,13 +21,6 @@ from markdown_linker.yaml import (
     split_tags,
 )
 
-# [title](target) where target is <anything> or a run of non-space chars
-# with balanced parentheses, optionally followed by a "tooltip".
-LINK_REGEX = re.compile(
-    r"\[([^\]]+)\]\(\s*"
-    r"(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))"
-    r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
-)
 BACKLINKS_REGEX = re.compile(r"^# Backlinks[ \t]*(?:\r?\n|\Z)", re.M)
 # The backlinks section runs until the next top-level heading or end of file.
 NEXT_SECTION_REGEX = re.compile(r"^# ", re.M)
@@ -35,18 +29,6 @@ BACKLINKS_HEADER = "# Backlinks\n\n"
 
 def _empty_content() -> dict[str, str]:
     return {"yaml": "", "core": "", "backlinks": ""}
-
-
-def link_finder(text: str) -> dict[str, str]:
-    """Return {path: title} for every [title](path) link in ``text``.
-
-    Links inside code (fenced or inline) are ignored and a trailing tooltip
-    (``[t](/a.md "hover")``) is dropped from the path.
-    """
-    return {
-        angled or bare: title
-        for title, angled, bare in LINK_REGEX.findall(mask_code(text))
-    }
 
 
 def _link_target(path: str) -> str:
@@ -189,6 +171,14 @@ class Page:
 
     def populate_links(self) -> None:
         self.links = link_finder(self.content["core"])
+
+    def resolve_links(self, index: Optional[LinkIndex] = None) -> None:
+        """Key ``links`` by the wiki path each link points at (relative,
+        extension-less and [[wiki]] links included); see resolve_link."""
+        self.links = {
+            resolve_link(raw, self.rel_path, self.root_dir, index): title
+            for raw, title in self.links.items()
+        }
 
     def backlink_finder(self) -> None:
         self.backlinks = link_finder(self.content["backlinks"])

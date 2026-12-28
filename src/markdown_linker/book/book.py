@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -12,6 +12,7 @@ from typing import Any, Optional
 from markdown_linker.markdown import Page
 from markdown_linker.sql import PageDB
 from markdown_linker.utils import format_abs_path, format_rel_path
+from markdown_linker.utils.paths import LinkIndex, build_index
 from markdown_linker.yaml import DEFAULT_PAGE_TYPES, FrontMatterError
 
 log = logging.getLogger(__name__)
@@ -36,11 +37,21 @@ class Book:
     tag_case: str = "keep"
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
     excluded: Sequence[str] = ()  # wiki paths never opened as pages
+    titles: Mapping[str, Optional[str]] = field(default_factory=dict)
+    index: Optional[LinkIndex] = None  # for [[wikilinks]]; set by populate
 
     def populate(self) -> None:
-        """Open every file in ``files``; pages with bad YAML are skipped."""
+        """Open every file in ``files`` (pages with bad YAML are skipped),
+        then resolve their links. ``titles`` ({wiki path: title}, e.g. from
+        the database) plus the open pages' titles let [[Title]] resolve."""
         for file in self.files:
             self._open(format_rel_path(file, self.root_dir))
+        open_titles = {
+            p.rel_path: p.front_matter.get("title") for p in self.pages()
+        }
+        self.index = build_index(self.root_dir, {**self.titles, **open_titles})
+        for page in self.pages():
+            page.resolve_links(self.index)
 
     def _open(self, rel_path: str) -> Optional[Page]:
         if rel_path in self.excluded:
@@ -61,6 +72,8 @@ class Book:
             )
             self.skipped.append(rel_path)
             return None
+        if self.index is not None:  # opened after populate
+            page.resolve_links(self.index)
         self.binding[page.rel_path] = page
         return page
 

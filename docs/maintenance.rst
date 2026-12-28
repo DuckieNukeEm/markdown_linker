@@ -132,9 +132,20 @@ What it does, in order:
 1. It checks everything first: OLD exists, NEW doesn't, and NEW ends in
    ``.md``. An error (exit 1) changes nothing.
 2. It scans every page under the root. It doesn't rely on the database,
-   which may be stale. Every link to OLD is rewritten to NEW:
-   * ``#anchor`` and ``?query`` are kept
-   * a target with spaces becomes ``<...>``
+   which may be stale. Every link that resolves to OLD (any form in
+   :doc:`concepts`) is rewritten to NEW, in the form it was written:
+
+   * ``/a.md`` stays absolute; ``a.md`` or ``../a.md`` stays relative to its
+     page
+   * no ``.md`` stays without; a Wiki.js ``/en`` prefix is kept
+   * ``[[old]]`` gets the new file name; ``[[folder/old]]`` the new path;
+     a path is also used when the new name alone would be ambiguous
+   * ``[[Title]]`` links that matched a page title are left alone (a move
+     doesn't change the title)
+   * for ``[text][ref]`` links, the ``[ref]: target`` definition is
+     rewritten
+   * ``#anchor`` and ``?query`` are kept; a target with spaces becomes
+     ``<...>``
    * links inside code are left alone
 3. Locked pages, and pages whose front matter can't be read, are not
    written. A warning names each one, because it still links to the old

@@ -170,6 +170,7 @@ def _open_book(
         tag_case=options.tag_case,
         page_types=options.page_types,
         excluded=(map_page,) if map_page else (),
+        titles={r["file_path"]: r["title"] for r in page_db.pull_md()},
     )
     book.populate()
     book.check_ids()

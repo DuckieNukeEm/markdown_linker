@@ -7,14 +7,18 @@ filesystem paths are only built at the moment a file is read or written.
 
 from __future__ import annotations
 
+import logging
 import os
 import posixpath
 import re
-from collections.abc import Iterable
-from pathlib import Path
-from typing import Union
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Optional, Union
 
 PathLike = Union[str, "os.PathLike[str]"]
+log = logging.getLogger(__name__)
 
 VALID = "Valid"
 BROKEN = "Broken"
@@ -63,6 +67,126 @@ def check_if_exists(path: str, root_dir: PathLike) -> tuple[str, str]:
         return OTHER, path
     exists = Path(format_abs_path(file_part, root_dir)).is_file()
     return (VALID if exists else BROKEN), path
+
+
+# Wiki.js locale prefix: /en/..., /pt-br/...
+_LOCALE_RE = re.compile(r"^/[a-z]{2}(?:-[a-z]{2})?(?=/)", re.I)
+
+
+@dataclass(frozen=True)
+class LinkIndex:
+    """Lookups for [[wikilinks]], all keys lowercase: ``names`` maps a file
+    name (and a .md page's stem) to wiki paths, ``titles`` a page title."""
+
+    names: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    titles: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+def build_index(
+    root_dir: PathLike, titles: Mapping[str, Optional[str]] = {}
+) -> LinkIndex:
+    """Index every file under ``root_dir``; ``titles`` is {wiki path: title}."""
+    names: dict[str, list[str]] = defaultdict(list)
+    for file in list_files(root_dir, root_dir):
+        rel = format_rel_path(file, root_dir)
+        pure = PurePosixPath(rel)
+        names[pure.name.lower()].append(rel)
+        if pure.suffix.lower() in MARKDOWN_SUFFIXES:
+            names[pure.stem.lower()].append(rel)
+    by_title: dict[str, list[str]] = defaultdict(list)
+    for path, title in titles.items():
+        if title:
+            by_title[str(title).strip().lower()].append(path)
+    return LinkIndex(
+        {k: tuple(v) for k, v in names.items()},
+        {k: tuple(sorted(v)) for k, v in by_title.items()},
+    )
+
+
+def split_target(link: str) -> tuple[str, str]:
+    """('/a.md', '#part') from '/a.md#part'; the rest starts at # or ?."""
+    cut = min(
+        (i for i in (link.find("#"), link.find("?")) if i >= 0),
+        default=len(link),
+    )
+    return link[:cut], link[cut:]
+
+
+def locale_prefix(file_part: str) -> str:
+    """'/en' for '/en/notes/a', else ''."""
+    match = _LOCALE_RE.match(file_part)
+    return match.group(0) if match else ""
+
+
+def _variants(path: str) -> list[str]:
+    """``path``, then with .md added (Wiki.js links leave it off)."""
+    return [path] if path.lower().endswith(".md") else [path, path + ".md"]
+
+
+def find_page(
+    file_part: str, page_path: str, root_dir: PathLike
+) -> Optional[str]:
+    """The wiki path of the file a link's file part names, or None.
+
+    Tried in order: as written ('/a' from the root, 'a' from the linking
+    page's folder), then from the root for a relative link (older wikis),
+    each also with .md added and without a Wiki.js locale prefix.
+    """
+    if file_part.startswith("/"):
+        bases = [posixpath.normpath(file_part)]
+    else:
+        folder = posixpath.dirname(page_path) or "/"
+        bases = [
+            posixpath.normpath(posixpath.join("/", folder, file_part)),
+            posixpath.normpath("/" + file_part),
+        ]
+    root = Path(root_dir)
+    for base in bases:
+        prefix = locale_prefix(base)
+        tries = _variants(base) + (
+            _variants(base[len(prefix) :]) if prefix else []
+        )
+        for candidate in tries:
+            if (root / candidate.lstrip("/")).is_file():
+                return candidate
+    return None
+
+
+def _resolve_wikilink(raw: str, root_dir: PathLike, index: LinkIndex) -> str:
+    inner = raw[2:-2]
+    name, hashmark, anchor = inner.partition("#")
+    name, rest = name.strip(), hashmark + anchor
+    if "/" in name:
+        found = find_page("/" + name.lstrip("/"), "/", root_dir)
+        return found + rest if found else raw
+    key = name.lower()
+    hits = index.names.get(key) or index.titles.get(key) or ()
+    if len(hits) > 1:
+        log.warning("ambiguous wikilink %s: %s", raw, ", ".join(hits))
+    return hits[0] + rest if len(hits) == 1 else raw
+
+
+def resolve_link(
+    raw: str,
+    page_path: str,
+    root_dir: PathLike,
+    index: Optional[LinkIndex] = None,
+) -> str:
+    """The wiki path (plus any #anchor / ?query) that a link points at, or
+    ``raw`` unchanged when it is a URL, an anchor, or points at nothing.
+
+    ``raw`` is a link target as written in the page at ``page_path``, or a
+    ``[[wikilink]]``. ``index`` (from build_index) is built when needed.
+    """
+    if raw.startswith("[[") and raw.endswith("]]"):
+        return _resolve_wikilink(raw, root_dir, index or build_index(root_dir))
+    if _SCHEME_RE.match(raw):
+        return raw
+    file_part, rest = split_target(raw)
+    if not file_part:
+        return raw
+    found = find_page(file_part, page_path, root_dir)
+    return found + rest if found else raw
 
 
 def list_files(
