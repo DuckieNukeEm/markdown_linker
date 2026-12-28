@@ -16,6 +16,8 @@ Module             What it does
 ``hook.py``        ``markdown_linker-hook``, the git pre-commit hook.
 ``book/``          ``Book``: the pages open in this run.
 ``markdown/``      ``Page``: one file, its links and its backlinks section.
+                   ``links.py`` finds every link form (inline, wiki,
+                   reference) with its position.
 ``yaml/``          Front matter: parse, render, tag case, ``type``.
 ``page_type.py``   The missing-type check: prompt, default, or fail.
 ``weave/``         Makes links, ``linkage`` rows and backlinks sections
@@ -26,7 +28,9 @@ Module             What it does
 ``report.py``      ``markdown_linker report``: four SQL checks.
 ``move.py``        ``markdown_linker move``: rewrite links, move the file.
 ``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
-``utils/``         Path helpers.
+``utils/``         Path helpers, and ``resolve_link``: turns any link as
+                   written into a wiki path (``build_index`` for
+                   wikilinks).
 =================  ==========================================================
 
 Words you'll see in the code

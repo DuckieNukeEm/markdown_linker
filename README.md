@@ -160,10 +160,17 @@ pages that linked to them get cleaned up.
 
 ## How links work
 
-Links are wiki-root paths: `/` is `WIKI_ROOT`, so `[Ted](/not/ted.md)` points
-at `WIKI_ROOT/not/ted.md`. Links inside code blocks or inline code are
-ignored. Images, other file types, URLs and broken links are recorded in the
-database but never receive a backlinks section.
+Every common link form is understood and resolved to a wiki path (`/` is
+the wiki root):
+
+- `[Ted](/not/ted.md)`, and relative `[Ted](ted.md)` / `[Ted](../not/ted.md)`
+- Wiki.js style with no `.md` or with a locale: `[Ted](/not/ted)`, `[Ted](/en/not/ted)`
+- wikilinks: `[[ted]]`, `[[Ted|text]]`, `[[ted#part]]` (file name, then page title)
+- reference links: `[Ted][t]`, `[t][]`, `[t]` with `[t]: /not/ted.md`
+
+Links inside code blocks or inline code are ignored. Images, other file
+types, URLs and broken links are recorded in the database but never receive
+a backlinks section. Full table: `docs/concepts.rst`.
 
 A backlinks section looks like this and is kept sorted by title:
 

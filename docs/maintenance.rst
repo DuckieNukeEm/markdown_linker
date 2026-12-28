@@ -52,8 +52,8 @@ Every option:
 The four checks:
 
 Broken links
-   Links from a page to a wiki path that has no file. Shown as
-   ``page -> link``.
+   Links that resolve to no file (every form in :doc:`concepts`). Shown
+   as ``page -> link``, the link as written.
 Pages with no links in or out
    Pages with no links of their own that no other page links to.
 Tags that differ only by case

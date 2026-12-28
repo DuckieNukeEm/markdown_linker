@@ -2,7 +2,9 @@ Pages, links and front matter
 =============================
 
 What ``markdown_linker`` reads in a page, and what it writes. The parsing is
-in ``src/markdown_linker/markdown/markdown.py`` (``Page``) and
+in ``src/markdown_linker/markdown/markdown.py`` (``Page``),
+``src/markdown_linker/markdown/links.py`` (finding links),
+``src/markdown_linker/utils/paths.py`` (``resolve_link``) and
 ``src/markdown_linker/yaml/yaml.py`` (front matter).
 
 Example

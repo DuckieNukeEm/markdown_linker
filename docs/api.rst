@@ -20,6 +20,8 @@ Pages
 
 .. automodule:: markdown_linker.markdown.markdown
 
+.. automodule:: markdown_linker.markdown.links
+
 .. automodule:: markdown_linker.yaml.yaml
 
 .. automodule:: markdown_linker.page_type
