@@ -14,9 +14,9 @@ Before a run, ``beta.md`` knows nothing about who links to it:
 
    ---
    title: Beta
-   tags: writing
+   tags: intro
    ---
-   Short sentences.
+   Short sentences. Back to [[alpha]].
 
 ``alpha.md`` contains ``[Beta](/beta.md)``. After ``markdown_linker
 --default-type note``, ``beta.md`` reads:
@@ -25,14 +25,14 @@ Before a run, ``beta.md`` knows nothing about who links to it:
 
    ---
    title: Beta
-   tags: writing
-   id: f9fa8d2ab79247928f660017b49afa8a
+   tags: intro
+   id: e7e15701b5254d79a33a9df649b44908
    backlink: true
    lock: false
    type: note
-   date: 2026-12-27T17:00:56.397Z
+   date: 2026-12-28T18:28:13.136Z
    ---
-   Short sentences.
+   Short sentences. Back to [[alpha]].
 
    # Backlinks
 

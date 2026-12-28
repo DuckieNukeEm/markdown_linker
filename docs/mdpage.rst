@@ -34,15 +34,15 @@ Write a new page from a template, print its path, then open it in an editor.
 
 .. code-block:: bash
 
-   mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck --type note
+   mdpage new wiki/Food/Cake.md --title Cake --tags food baking --type recipe
 
 Every option:
 
 .. code-block:: text
 
-   $ mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck \
-         --type quote --citation APA --lock --no-backlink --force -N
-   Wiki/SlipBox/luck_in_life.md
+   $ mdpage new "wiki/Books/pride and prejudice.md" --title "Pride and Prejudice" \
+         --tags books classic --type quote --citation APA --lock --no-backlink --force -N
+   wiki/Books/pride and prejudice.md
 
 .. list-table::
    :header-rows: 1
@@ -111,20 +111,20 @@ The page that call writes:
 .. code-block:: text
 
    ---
-   title: Luck in Life
+   title: Pride and Prejudice
    description:
    published: true
-   date: 2026-12-27T11:38:15.983Z
-   tags: writing, luck
+   date: 2026-12-28T18:30:54.614Z
+   tags: books, classic
    editor: markdown
-   dateCreated: 2026-12-27T11:38:15.983Z
-   id: 5ed28e93c0a94811ac762456ae692b26
+   dateCreated: 2026-12-28T18:30:54.614Z
+   id: 1d8c0828e6a649cfadfc7002c878e18f
    backlink: false
    lock: true
    type: quote
    ---
 
-   # Luck in Life
+   # Pride and Prejudice
 
    > Quote
 
@@ -152,24 +152,25 @@ but isn't a folder, ``new`` stops with an error and writes nothing.
 .. code-block:: text
 
    $ cat .markdown_linker
-   SQLITE_DB_PATH: .git/markdown_linker.db
+   SQLITE_DB_PATH: wiki.db
+   ROOT_DIR: wiki
    TEMPLATES_DIR: tpl
-   DEFAULT_TYPE: idea
-   $ cat tpl/idea.md
+   DEFAULT_TYPE: recipe
+   $ cat tpl/recipe.md
    {header}
 
    Tags: {tags} | Type: {type} | Made: {date} | {nope}
-   $ mdpage new SlipBox --title "Test Page" --tags a b -N
-   SlipBox/test_page.md
+   $ mdpage new wiki/Food/Cookies.md --title Cookies --tags food Baking -N
+   wiki/Food/Cookies.md
 
-The body of ``SlipBox/test_page.md`` (its ``type:`` is ``idea``, from
+The body of ``wiki/Food/Cookies.md`` (its ``type:`` is ``recipe``, from
 ``DEFAULT_TYPE``):
 
 .. code-block:: markdown
 
-   # Test Page
+   # Cookies
 
-   Tags: a, b | Type: idea | Made: 2026-12-28 | {nope}
+   Tags: food, Baking | Type: recipe | Made: 2026-12-28 | {nope}
 
 Placeholders, filled in every template:
 
@@ -200,15 +201,18 @@ matches all the terms.
 
 .. code-block:: bash
 
-   mdpage search luck skill            # the whole wiki (ROOT_DIR)
-   mdpage search Wiki/SlipBox luck     # only under Wiki/SlipBox
+   mdpage search cake                  # the whole wiki (ROOT_DIR)
+   mdpage search wiki/Food cake        # only under wiki/Food
 
 Every option:
 
 .. code-block:: text
 
-   $ mdpage search Wiki luck -a -t -g -b --root Wiki --db wiki.db
-   [Luck in Life](/SlipBox/luck_in_life.md)
+   $ mdpage search wiki cake -a -t -g -b --root wiki --db wiki.db
+   [Cake](/Food/Cake.md)
+   [Cookies](/Food/Cookies.md)
+
+Cookies matches through its body (``-b``): it links to ``Cake.md``.
 
 .. list-table::
    :header-rows: 1
@@ -270,7 +274,7 @@ Every option:
      - Print the help, then exit.
 
 With none of ``-t``, ``-g``, ``-b`` or ``-a``, the search uses titles and tags
-(``-t -g``). Output is one ``[Title](/path.md)`` link per page, sorted by
+(``-t -g``). Output is one link per page (``[Cake](/Food/Cake.md)``), sorted by
 title. No match prints nothing and exits 1.
 
 Titles and tags are only as fresh as the last ``markdown_linker`` run. A page
@@ -289,15 +293,15 @@ Print a ready-to-paste link to one page.
 
 .. code-block:: text
 
-   $ mdpage link Wiki/SlipBox/luck_in_life.md
-   [Luck in Life](/SlipBox/luck_in_life.md)
+   $ mdpage link "wiki/Books/pride and prejudice.md"
+   [Pride and Prejudice](</Books/pride and prejudice.md>)
 
 Every option:
 
 .. code-block:: text
 
-   $ mdpage link Wiki/SlipBox/luck_in_life.md --root Wiki
-   [Luck in Life](/SlipBox/luck_in_life.md)
+   $ mdpage link "/Books/pride and prejudice.md" --root wiki
+   [Pride and Prejudice](</Books/pride and prejudice.md>)
 
 .. list-table::
    :header-rows: 1
@@ -322,7 +326,7 @@ Every option:
      - Print the help, then exit.
 
 The link text is the page's front-matter ``title``, or the file name without
-``.md``. A path with spaces is wrapped as ``</a b.md>``, the same rule
+``.md``. A path with spaces is wrapped as ``</Books/pride and prejudice.md>``, the same rule
 ``markdown_linker`` uses for backlinks sections
 (``markdown_linker.markdown.format_link``).
 

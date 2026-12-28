@@ -55,7 +55,7 @@ Words you'll see in the code
 ----------------------------
 
 *wiki path*
-   A path from the wiki root starting with ``/`` (``/notes/beta.md``). Paths
+   A path from the wiki root starting with ``/`` (``/Food/Cake.md``). Paths
    are stored this way; absolute paths are only built when a file is opened.
 *book*, *binding*
    The pages open in one run, and its ``{wiki path: Page}`` dict.
@@ -140,17 +140,17 @@ Read-only callers (``report``, ``mdpage search``, settings) use
 it is until the next run.
 
 The one rule worth memorising: **in** ``linkage``, ``source_id`` **is always
-the page whose file contains the text.** If ``/a.md`` (id A) links to
-``/b.md`` (id B), there are two rows:
+the page whose file contains the text.** If ``/alpha.md`` (id A) links
+to ``/beta.md`` (id B), there are two rows:
 
 ==============  =========  =========================  ===========  ===========
 row             source_id  source_to_target_link      target_id    is_backlink
 ==============  =========  =========================  ===========  ===========
-A's link        A          ``/b.md``                  B            0
-B's backlink    B          ``/a.md``                  A            1
+A's link        A          ``/beta.md``               B            0
+B's backlink    B          ``/alpha.md``              A            1
 ==============  =========  =========================  ===========  ===========
 
-The second row's source is B, because the line ``- [Alpha](/a.md)`` is in
+The second row's source is B, because the line ``- [Alpha](/alpha.md)`` is in
 B's file.
 
 Debugging
@@ -178,8 +178,7 @@ Tests and lint
 
 ``tests/conftest.py`` turns the type check off for most tests, because their
 pages have no ``type:``. Tests of the check itself use
-``@pytest.mark.type_check_on``. ``tests/Wiki`` is a real wiki for trying
-things by hand; it is its own git repository, so work on a copy.
+``@pytest.mark.type_check_on``.
 
 Building these docs
 -------------------

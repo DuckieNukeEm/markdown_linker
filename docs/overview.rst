@@ -342,7 +342,7 @@ The database
    SQLite file at ``SQLITE_DB_PATH``. Tables ``md_tracker``, ``linkage``,
    ``page_tag``, ``config``; view ``mind_map``. :doc:`internals`.
 Wiki path
-   A path from the wiki root starting with ``/``: ``/notes/a.md``. Used by
+   A path from the wiki root starting with ``/``: ``/Food/Cake.md``. Used by
    links, ``FILES``, ``--deleted``, the database. :doc:`concepts`.
 Front matter
    The YAML block at the top of a page. The tool adds ``id``,

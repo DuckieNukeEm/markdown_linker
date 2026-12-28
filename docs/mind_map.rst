@@ -37,13 +37,13 @@ Every option
    markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md
 
    # write the page now, from the database (once; --page-loc isn't stored)
-   markdown_linker mindmap --page-loc maps/mind-map.md --root Wiki --db Wiki/backlinks.db --dry-run -q
+   markdown_linker mindmap --page-loc maps/mind-map.md --root wiki --db wiki.db --dry-run -q
 
    # print the viewer
    markdown_linker mindmap --snippet
 
    # export (see Export below)
-   markdown_linker mindmap --export graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+   markdown_linker mindmap --export graphml -o mind_map.graphml --db wiki.db
 
    # turn the page off
    markdown_linker config unset MINDMAP_PAGE_LOC
@@ -127,6 +127,8 @@ Behaviour:
 The page format
 ---------------
 
+From the example wiki, cut to the two ``Food`` pages (ids shortened):
+
 .. code-block:: text
 
    ---
@@ -142,14 +144,15 @@ The page format
    ```json
    {"markdown_linker_mind_map": 1,
    "nodes": [
-     {"id": "aed1...", "kind": "page", "path": "/alpha", "title": "Alpha", "type": "note", "updated": "2026-12-27T17:01:04.265Z"},
-     {"id": "f9fa...", "kind": "page", "path": "/beta", "title": "Beta", "type": "note", "updated": "2026-12-27T17:01:04.265Z"},
-     {"id": "tag:writing", "kind": "tag", "title": "writing", "updated": "2026-12-27T17:01:04.265Z"}
+     {"id": "1770...", "kind": "page", "path": "/Food/Cake", "title": "Cake", "type": "recipe", "updated": "2026-12-28T18:25:06.875Z"},
+     {"id": "e9bc...", "kind": "page", "path": "/Food/Cookies", "title": "Cookies", "type": "recipe", "updated": "2026-12-28T18:25:06.875Z"},
+     {"id": "tag:food", "kind": "tag", "title": "food", "updated": "2026-12-28T18:25:06.875Z"}
    ],
    "edges": [
-     {"from": "aed1...", "kind": "linked", "to": "f9fa..."},
-     {"from": "aed1...", "kind": "tag", "to": "tag:writing"},
-     {"from": "f9fa...", "kind": "tag", "to": "tag:writing"}
+     {"from": "1770...", "kind": "linked", "to": "e9bc..."},
+     {"from": "1770...", "kind": "tag", "to": "tag:food"},
+     {"from": "e9bc...", "kind": "linked", "to": "1770..."},
+     {"from": "e9bc...", "kind": "tag", "to": "tag:food"}
    ]}
    ```
 
@@ -297,7 +300,7 @@ Python
 
    from markdown_linker.mind_map import parse_page, wikijs_snippet
 
-   graph = parse_page(open("w/Mind_Map.md").read())  # {"nodes": [...], ...}
+   graph = parse_page(open("wiki/Mind_Map.md").read())  # {"nodes": [...], ...}
    html = wikijs_snippet()
 
 ``build_graph(pages, edges)`` builds the dict from database rows;

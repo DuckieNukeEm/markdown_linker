@@ -10,11 +10,12 @@ Example
 -------
 
 Set up the wiki's repository: write ``.markdown_linker``, install the hook,
-and seed the database, in one command:
+and seed the database, in one command (run from the repository that holds
+``wiki/``):
 
 .. code-block:: bash
 
-   markdown_linker init
+   markdown_linker init --root wiki --db wiki.db
 
 Or install just the hook, when ``.markdown_linker`` and the database
 already exist:
@@ -32,22 +33,20 @@ the virtualenv doesn't need to be active when git runs:
    # installed by markdown_linker hook install
    exec "/opt/ml/.venv/bin/python" -m markdown_linker.hook "$@"
 
-Then commit as usual. ``delta.md`` links to ``beta.md``:
+Then commit as usual. Here ``beta.md`` gains a link to ``Food/Cake.md``:
 
 .. code-block:: text
 
-   $ git add w/delta.md && git commit -m 'add delta'
-   INFO markdown_linker.book.book: would update /delta.md
-   INFO markdown_linker.book.book: would update /beta.md
-   INFO markdown_linker.main: would update 2 page(s): +1 backlinks, -0 removed, 0 re-typed, 0 skipped
-   INFO markdown_linker.book.book: updated /delta.md
-   INFO markdown_linker.book.book: updated /beta.md
-   INFO markdown_linker.main: updated 2 page(s): +1 backlinks, -0 removed, 0 re-typed, 0 skipped
-   INFO markdown_linker.hook: updated and staged 2 page(s)
-   [master 8443820] add delta
-    2 files changed, 12 insertions(+), 1 deletion(-)
+   $ git add wiki/beta.md && git commit -m 'beta links cake'
+   INFO markdown_linker.book.book: would update /Food/Cake.md
+   INFO markdown_linker.main: would update 1 page(s): +1 backlinks, -0 removed, 0 re-typed, 0 skipped
+   INFO markdown_linker.book.book: updated /Food/Cake.md
+   INFO markdown_linker.main: updated 1 page(s): +1 backlinks, -0 removed, 0 re-typed, 0 skipped
+   INFO markdown_linker.hook: updated and staged 1 page(s)
+   [master 4a6b4ce] beta links cake
+    2 files changed, 3 insertions(+), 2 deletions(-)
 
-``beta.md`` got its backlink in the same commit.
+``Cake.md`` got its backlink (``- [Beta](/beta.md)``) in the same commit.
 
 Every option
 ------------
@@ -57,7 +56,7 @@ markdown_linker init
 
 .. code-block:: bash
 
-   markdown_linker init --root wiki --db /srv/wiki.db --no-hook --no-run --force
+   markdown_linker init --root wiki --db wiki.db --no-hook --no-run --force
 
 .. list-table::
    :header-rows: 1
@@ -212,7 +211,7 @@ Exit  Cause, with the message
 ====  ========================================================================
 1     A bad setting, a git error, or unstaged edits:
       ``these pages would be rewritten but have unstaged edits; stage or
-      stash them first: w/beta.md``
+      stash them first: wiki/Cars/honda.md``
 2     Two pages share an ``id``.
 3     ``TYPE_CHECK`` is on and a staged page has no ``type:``. Fix the
       page, set ``DEFAULT_TYPE``, or turn ``TYPE_CHECK`` off (:doc:`types`).
@@ -248,7 +247,7 @@ install a GitHub Action:
 .. code-block:: text
 
    $ markdown_linker hook install --github-action
-   INFO markdown_linker.install: wrote /srv/wiki/.github/workflows/markdown_linker.yml; commit and push it to turn it on
+   INFO markdown_linker.install: wrote ~/.github/workflows/markdown_linker.yml; commit and push it to turn it on
 
 On every push it:
 

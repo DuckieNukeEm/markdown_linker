@@ -58,13 +58,13 @@ git repository, else here), install the pre-commit hook, then run
 
 .. code-block:: bash
 
-   markdown_linker init
+   markdown_linker init --root wiki
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker init --root wiki --db /srv/wiki.db --no-hook --no-run --force
+   markdown_linker init --root wiki --db wiki.db --no-hook --no-run --force
 
 Full table: :doc:`git_hook`.
 
@@ -109,14 +109,14 @@ Process ``FILES``, or every page under the root when none are given.
 .. code-block:: bash
 
    markdown_linker
-   markdown_linker run wiki/notes/alpha.md --dry-run
-   markdown_linker /notes/alpha.md --dry-run
+   markdown_linker run wiki/Food/Cake.md --dry-run
+   markdown_linker /Food/Cake.md --dry-run
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
+   markdown_linker /Food/Cookies.md --root wiki --db wiki.db --deleted /Cars/chevy.md \
        --types .md --no-change-only --tag-case lower \
        --default-type note --type-check \
        --dry-run -q
@@ -153,7 +153,7 @@ Every option:
 
 .. code-block:: bash
 
-   markdown_linker config set --in-db --db wiki.db TAG_CASE=lower "EXTRA_PAGE_TYPES=[essay]"
+   markdown_linker config set --in-db --db wiki.db TAG_CASE=lower "EXTRA_PAGE_TYPES=[car]"
    markdown_linker config unset --in-db --db wiki.db TAG_CASE EXTRA_PAGE_TYPES
    markdown_linker config get --db wiki.db TAG_CASE
    markdown_linker config show --db wiki.db
@@ -195,8 +195,8 @@ Every option:
 
 .. code-block:: bash
 
-   markdown_linker mindmap --page-loc maps/mind-map.md --root Wiki --db Wiki/backlinks.db --dry-run -q
-   markdown_linker mindmap --export graphml -o out/mind_map.graphml --db Wiki/backlinks.db
+   markdown_linker mindmap --page-loc maps/mind-map.md --root wiki --db wiki.db --dry-run -q
+   markdown_linker mindmap --export graphml -o mind_map.graphml --db wiki.db
 
 Full table: :doc:`mind_map`.
 
@@ -238,14 +238,14 @@ link keeps its form: relative stays relative, a wikilink stays a wikilink.
 
 .. code-block:: bash
 
-   markdown_linker move /Recipes/cacio_e_pepe.md /Recipes/Pasta/cacio_e_pepe.md
+   markdown_linker move /Food/Cake.md /Food/Desserts/Cake.md
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker move <FROM> <TO> \
-       --root Wiki --db Wiki/backlinks.db --dry-run -q
+   markdown_linker move /Food/Cake.md /Food/Desserts/Cake.md \
+       --root wiki --db wiki.db --dry-run -q
 
 Full table: :doc:`maintenance`.
 
@@ -262,14 +262,14 @@ broken, or with ``--unlink`` turned into their text.
 
 .. code-block:: bash
 
-   markdown_linker delete /Books/How_To_Read_A_Book.md --dry-run
+   markdown_linker delete /Cars/chevy.md --dry-run
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker delete <PAGE> --unlink \
-       --root Wiki --db Wiki/backlinks.db --dry-run -q
+   markdown_linker delete /Cars/chevy.md --unlink \
+       --root wiki --db wiki.db --dry-run -q
 
 Full table: :doc:`maintenance`.
 
@@ -293,7 +293,7 @@ Every option:
 .. code-block:: bash
 
    markdown_linker mentions --fix --min-length 4 \
-       --root Wiki --db Wiki/backlinks.db -q
+       --root wiki --db wiki.db -q
 
 Full table: :doc:`maintenance`.
 
@@ -338,14 +338,14 @@ own templates go in ``TEMPLATES_DIR``.
 
 .. code-block:: bash
 
-   mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck --type note
+   mdpage new wiki/Food/Cake.md --title Cake --tags food baking --type recipe
 
 Every option:
 
 .. code-block:: bash
 
-   mdpage new Wiki/SlipBox --title "Luck in Life" --tags writing luck \
-       --type quote --citation APA --lock --no-backlink --force -N
+   mdpage new "wiki/Books/pride and prejudice.md" --title "Pride and Prejudice" \
+       --tags books classic --type quote --citation APA --lock --no-backlink --force -N
 
 Full table: :doc:`mdpage`.
 
@@ -363,14 +363,14 @@ database.
 
 .. code-block:: bash
 
-   mdpage search luck skill
-   mdpage search Wiki/SlipBox luck
+   mdpage search cake
+   mdpage search wiki/Food cake
 
 Every option (``--json`` and ``--paths`` exclude each other):
 
 .. code-block:: bash
 
-   mdpage search Wiki luck -a -t -g -b --root Wiki --db wiki.db --json
+   mdpage search wiki cake -a -t -g -b --root wiki --db wiki.db --json
 
 Full table: :doc:`mdpage`.
 
@@ -387,8 +387,8 @@ path.
 
 .. code-block:: bash
 
-   mdpage link Wiki/SlipBox/luck_in_life.md --root Wiki
-   mdpage link /SlipBox/luck_in_life.md --root Wiki
+   mdpage link "wiki/Books/pride and prejudice.md" --root wiki
+   mdpage link "/Books/pride and prejudice.md" --root wiki
 
 Full table: :doc:`mdpage`.
 

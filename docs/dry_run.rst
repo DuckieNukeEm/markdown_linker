@@ -9,38 +9,38 @@ report code is ``src/markdown_linker/dry_run.py``.
 Example
 -------
 
-A two-page wiki where ``alpha.md`` links to ``beta.md``, first run (ids
-shortened):
+The example wiki (see :doc:`running`) before its first run, reading only
+``/beta.md``. Alpha links to Beta, so Alpha is read too (ids shortened):
 
 .. code-block:: text
 
-   $ markdown_linker --dry-run
-   INFO markdown_linker.book.book: would update /alpha.md
+   $ markdown_linker /beta.md --dry-run --type-check
    INFO markdown_linker.book.book: would update /beta.md
+   INFO markdown_linker.book.book: would update /alpha.md
    INFO markdown_linker.main: would update 2 page(s): +1 backlinks, -0 removed, 0 re-typed, 0 skipped
    DRY RUN: no pages written, no database changes kept.
 
    Pages: 2 would change
-     /alpha.md
-       ~ front matter  adds backlink, date, id, lock
      /beta.md
-       + backlink  [Alpha](/alpha.md)
+       ~ front matter  adds backlink, date, id, lock
+     /alpha.md
+       + backlink  [Beta](/beta.md)
        ~ front matter  adds backlink, date, id, lock
 
-   Pages without a type: 2 (a real run would ask, or fail without a terminal)
-     /alpha.md
+   Pages without a type: 1 (a real run would ask, or fail without a terminal)
      /beta.md
 
-   Tables: 6 rows would change
+   Tables: 7 rows would change
      md_tracker
-       insert  unique_id=014a...  file_path=/beta.md  title=Beta  tags=writing  type=None  edit_date=2026-12-27T17:01:30.399Z  links_nbr=0  backlinks_nbr=1
-       insert  unique_id=84c5...  file_path=/alpha.md  title=Alpha  tags=writing  type=None  edit_date=2026-12-27T17:01:30.399Z  links_nbr=1  backlinks_nbr=0
+       insert  unique_id=919b...  file_path=/alpha.md  title=Alpha  tags=intro, books  type=note  edit_date=2026-12-28T18:29:03.690Z  links_nbr=0  backlinks_nbr=1
+       insert  unique_id=ebfb...  file_path=/beta.md  title=Beta  tags=intro  type=None  edit_date=2026-12-28T18:29:03.690Z  links_nbr=1  backlinks_nbr=0
      linkage
-       insert  source_id=014a...  source_to_target_link=/alpha.md  is_backlink=1  target_id=84c5...  status=Valid  can_backlink=0
-       insert  source_id=84c5...  source_to_target_link=/beta.md  is_backlink=0  target_id=014a...  status=Valid  can_backlink=1
+       insert  source_id=919b...  source_to_target_link=/beta.md  is_backlink=1  target_id=ebfb...  status=Valid  can_backlink=0  context=None
+       insert  source_id=ebfb...  source_to_target_link=/alpha.md  is_backlink=0  target_id=None  status=Valid  can_backlink=1  context=Short sentences. Back to alpha.
      page_tag
-       insert  page_id=014a...  tag=writing
-       insert  page_id=84c5...  tag=writing
+       insert  page_id=919b...  tag=books
+       insert  page_id=919b...  tag=intro
+       insert  page_id=ebfb...  tag=intro
 
 The log lines go to stderr; the report goes to stdout, so
 ``markdown_linker --dry-run > plan.txt`` saves just the report.
@@ -53,9 +53,9 @@ would do. ``-q`` hides the log lines but not the report:
 
 .. code-block:: text
 
-   $ markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
-         --types .md --no-change-only --tag-case lower \
-         --default-type note --dry-run -q
+   $ markdown_linker /Food/Cookies.md --root wiki --db wiki.db \
+         --deleted /Cars/chevy.md --types .md --no-change-only \
+         --tag-case lower --default-type note --dry-run -q
    DRY RUN: no pages written, no database changes kept.
    ...
 
@@ -94,11 +94,11 @@ Pages
 
    * - Line
      - Meaning
-   * - ``+ backlink  [T](/p.md)``
+   * - ``+ backlink  [Beta](/beta.md)``
      - Line added to the ``# Backlinks`` section.
-   * - ``- backlink  [T](/p.md)``
+   * - ``- backlink  [Beta](/beta.md)``
      - Line removed: the linking page no longer links here, or is gone.
-   * - ``~ backlink  [New](/p.md)  title "Old" -> "New"``
+   * - ``~ backlink  [Alpha One](/alpha.md)  title "Alpha" -> "Alpha One"``
      - Same link, new title: the linking page was renamed.
    * - ``~ front matter  adds k1, k2``
      - Missing keys would be added.

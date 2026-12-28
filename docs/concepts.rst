@@ -10,36 +10,39 @@ in ``src/markdown_linker/markdown/markdown.py`` (``Page``),
 Example
 -------
 
-``alpha.md`` before a run:
+``wiki/alpha.md`` before a run:
 
 .. code-block:: markdown
 
    ---
    title: Alpha
-   tags: writing, luck
+   tags: [intro, books]
+   type: note
    ---
-   See [Beta](/notes/beta.md) and [the docs](https://example.com).
+   Start here. See [Beta](/beta.md) and [Pride and Prejudice](</Books/pride and prejudice.md>).
+   On weekends I bake Cookies.
 
-   ```
-   [not a link](/ignored.md)
-   ```
-
-After a run with ``--default-type note``, every key the tool needs has been
-added, and ``beta.md`` has a backlink to Alpha:
+After ``markdown_linker --root wiki --db wiki.db``, every key the tool needs
+has been added, and Alpha has a backlink from Beta (``beta.md`` says
+``Back to [[alpha]].``):
 
 .. code-block:: markdown
 
    ---
    title: Alpha
-   tags: writing, luck
-   id: e88250b2c1a34f0c8f1e5c2f7a9d6b40
+   tags: [intro, books]
+   type: note
+   id: fc44bc810ae147069e87e946a599e359
    backlink: true
    lock: false
-   type: note
-   date: 2026-12-27T17:00:56.397Z
+   date: 2026-12-28T18:25:06.875Z
    ---
-   See [Beta](/notes/beta.md) and [the docs](https://example.com).
-   ...
+   Start here. See [Beta](/beta.md) and [Pride and Prejudice](</Books/pride and prejudice.md>).
+   On weekends I bake Cookies.
+
+   # Backlinks
+
+   - [Beta](/beta.md)
 
 Words
 -----
@@ -49,7 +52,7 @@ Page
    includes it). Hidden folders are skipped.
 Wiki path
    A page's path from the wiki root, starting with ``/``:
-   ``/notes/beta.md``. Links, the database, ``FILES`` arguments and
+   ``/Food/Cake.md``. Links, the database, ``FILES`` arguments and
    ``--deleted`` all use wiki paths.
 Link
    Markdown's ``[text](target)``, a ``[[wikilink]]``, or a reference link
@@ -63,7 +66,7 @@ Links
 
 Every form below is found, outside code. Each target is resolved to a wiki
 path, which is what the database stores and what ``report`` lists. The
-examples are written in ``/notes/alpha.md``, with ``/notes/beta.md`` on
+examples are written in ``/Food/Cookies.md``, with ``/Food/Cake.md`` on
 disk.
 
 .. list-table::
@@ -72,43 +75,47 @@ disk.
 
    * - Written
      - Resolves to
-   * - ``[Beta](/notes/beta.md)``
-     - ``/notes/beta.md``
-   * - ``[Beta](/notes/beta.md#intro)``
-     - ``/notes/beta.md#intro`` (the anchor is kept)
-   * - ``[Beta](beta.md)``, ``[Beta](./beta.md)``
-     - ``/notes/beta.md``: relative to the linking page's folder
-   * - ``[Beta](../notes/beta.md)``
-     - ``/notes/beta.md``
-   * - ``[Beta](/notes/beta)``, ``[Beta](beta)``
-     - ``/notes/beta.md``: ``.md`` is added when the file has it (Wiki.js
+   * - ``[Cake](/Food/Cake.md)``
+     - ``/Food/Cake.md``
+   * - ``[Cake](/Food/Cake.md#icing)``
+     - ``/Food/Cake.md#icing`` (the anchor is kept)
+   * - ``[Cake](Cake.md)``, ``[Cake](./Cake.md)``
+     - ``/Food/Cake.md``: relative to the linking page's folder
+   * - ``[Cake](../Food/Cake.md)``
+     - ``/Food/Cake.md``
+   * - ``[Cake](/Food/Cake)``, ``[Cake](Cake)``
+     - ``/Food/Cake.md``: ``.md`` is added when the file has it (Wiki.js
        leaves it off)
-   * - ``[Beta](/en/notes/beta)``
-     - ``/notes/beta.md``: a Wiki.js locale prefix (``/en``, ``/pt-br``)
+   * - ``[Cake](/en/Food/Cake)``
+     - ``/Food/Cake.md``: a Wiki.js locale prefix (``/en``, ``/pt-br``)
        is dropped when the path only exists without it
-   * - ``[Beta](notes/beta.md)`` in ``/x/y.md``
-     - ``/notes/beta.md``: a relative path that doesn't exist from the
+   * - ``[Cake](Food/Cake.md)`` in ``/Cars/honda.md``
+     - ``/Food/Cake.md``: a relative path that doesn't exist from the
        page's folder is tried from the root (older wikis wrote these)
-   * - ``[Beta](</notes/my beta.md>)``
-     - ``/notes/my beta.md``
-   * - ``[[beta]]``, ``[[Beta|text]]``, ``[[beta#intro]]``
-     - ``/notes/beta.md``: a wikilink matches a file name without ``.md``
-       (case-insensitive), else a page ``title``. Two matches is
-       ambiguous: the link stays broken and a warning names both.
-   * - ``[[notes/beta]]``, ``[[pic.png]]``
+   * - ``[Pride and Prejudice](</Books/pride and prejudice.md>)``
+     - ``/Books/pride and prejudice.md``: angle brackets for a path with
+       spaces
+   * - ``[[cake]]``, ``[[Cake|text]]``, ``[[cake#icing]]``,
+       ``[[Pride and Prejudice]]``
+     - ``/Food/Cake.md``, or ``/Books/pride and prejudice.md``: a wikilink
+       matches a file name without ``.md`` (case-insensitive), else a page
+       ``title``. Two matches is ambiguous: the link stays broken and a
+       warning names both.
+   * - ``[[Food/Cake]]``, ``[[Cake.md]]``
      - a path from the root; any file by its full name
-   * - ``[text][b]``, ``[b][]``, ``[b]`` with ``[b]: beta.md`` anywhere
-     - ``/notes/beta.md``: reference links use their definition's target
-       (labels ignore case). ``[b]`` with no definition is plain text.
+   * - ``[text][c]``, ``[c][]``, ``[c]`` with ``[c]: Cake.md`` anywhere
+     - ``/Food/Cake.md``: reference links use their definition's target
+       (labels ignore case). ``[c]`` with no definition is plain text.
    * - ``[Docs](https://example.com)``
      - recorded as is, never a backlink
-   * - ``[x](/missing.md)``
-     - recorded as written, as broken; listed by ``markdown_linker report``
+   * - ``[Honda](/Cars/Honda.md)`` in ``/Cars/chevy.md``
+     - recorded as written, as broken (the file is ``honda.md``); listed by
+       ``markdown_linker report``
 
 The text in the page is never changed by a run; only ``move`` rewrites
 links, keeping each one's form (relative stays relative, no ``.md`` stays
 without, wikilinks get the new file name). Backlinks sections always use
-``[Title](/absolute/path.md)``.
+``[Title](/absolute/path.md)``, e.g. ``[Alpha](/alpha.md)``.
 
 The backlinks section
 ---------------------
@@ -209,7 +216,7 @@ Python
 
    from markdown_linker.markdown import Page
 
-   page = Page.load("/notes/beta.md", "/srv/wiki")  # (path, ROOT_DIR)
+   page = Page.load("/beta.md", "wiki")  # (path, ROOT_DIR)
    page.front_matter["title"]   # 'Beta'
    page.links                   # {target: link text} for links in the body
    page.backlinks               # {source path: title} from # Backlinks

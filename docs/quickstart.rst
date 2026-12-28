@@ -20,20 +20,20 @@ This makes ``.venv`` with three commands in ``.venv/bin``:
 2. Set it up
 ------------
 
-In the wiki's folder (inside its git repository):
+In the git repository that holds the wiki's folder, ``wiki``:
 
 .. code-block:: text
 
-   $ markdown_linker init --no-run
-   INFO markdown_linker.install: wrote /srv/wiki/.markdown_linker
-   INFO markdown_linker.install: installed the pre-commit hook: /srv/wiki/.git/hooks/pre-commit
+   $ markdown_linker init --root wiki --no-run
+   INFO markdown_linker.install: wrote ~/.markdown_linker
+   INFO markdown_linker.install: installed the pre-commit hook: ~/.git/hooks/pre-commit
 
 That writes ``.markdown_linker`` at the top of the repository:
 
 .. code-block:: yaml
 
    SQLITE_DB_PATH: .git/markdown_linker.db
-   ROOT_DIR: .
+   ROOT_DIR: wiki
 
 * ``SQLITE_DB_PATH`` is required. Under ``.git`` keeps it out of commits.
 * ``ROOT_DIR`` is the folder ``/`` means in a link: the folder you ran
@@ -66,11 +66,11 @@ Nothing is written. How to read the report: :doc:`dry_run`.
 ``--default-type note`` gives every untyped page ``type: note``. Leave it
 out to leave them untyped, or use ``--type-check`` instead to be asked page
 by page (:doc:`types`). The run ends with a summary,
-here for a two-page wiki:
+here for the eight-page example wiki (see :doc:`running`):
 
 .. code-block:: text
 
-   INFO markdown_linker.main: updated 2 page(s): +1 backlinks, -0 removed, 2 re-typed, 0 skipped
+   INFO markdown_linker.main: updated 8 page(s): +7 backlinks, -0 removed, 3 re-typed, 0 skipped
 
 ``markdown_linker init`` without ``--no-run`` does steps 2 and 4 in one go
 (without ``--default-type``). Every flag: :doc:`running`.
@@ -94,6 +94,6 @@ or untyped pages block commits. Details: :doc:`git_hook`.
 .. note::
 
    Page arguments are file paths or wiki paths:
-   ``markdown_linker Wiki/SlipBox/luck.md`` (from the current folder) and
-   ``markdown_linker /SlipBox/luck.md`` (from ``ROOT_DIR``) are the same
+   ``markdown_linker wiki/Food/Cake.md`` (from the current folder) and
+   ``markdown_linker /Food/Cake.md`` (from ``ROOT_DIR``) are the same
    page.

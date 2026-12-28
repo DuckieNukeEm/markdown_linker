@@ -13,8 +13,8 @@ Example
 .. code-block:: yaml
 
    ---
-   title: Luck in Life
-   type: note
+   title: Cake
+   type: recipe
    ---
 
 Default allowed types, generated from the code:
@@ -30,8 +30,8 @@ The four settings that control types, each set in ``.markdown_linker``:
 
 .. code-block:: yaml
 
-   PAGE_TYPES: [note, quote]
-   EXTRA_PAGE_TYPES: [essay]
+   PAGE_TYPES: [note, recipe, book]
+   EXTRA_PAGE_TYPES: [car]
    DEFAULT_TYPE: note
    TYPE_CHECK: true
 
@@ -40,7 +40,7 @@ writes them to ``.markdown_linker``):
 
 .. code-block:: bash
 
-   markdown_linker config set "PAGE_TYPES=[note, quote]" "EXTRA_PAGE_TYPES=[essay]"
+   markdown_linker config set "PAGE_TYPES=[note, recipe, book]" "EXTRA_PAGE_TYPES=[car]"
    markdown_linker --default-type note        # this run only
    markdown_linker --type-check               # or --no-type-check
 
@@ -104,7 +104,7 @@ The prompt
 
 .. code-block:: text
 
-   [1/3] /alpha.md  "Alpha" has no type
+   [1/3] /Cars/chevy.md  "Chevy" has no type
      1 note  2 quote  3 book  4 landing  5 recipe  6 idea  7 plan  8 connection  9 howto  10 chapter
    Type (number or name; Enter = skip this page; q = quit, nothing saved):
 
@@ -126,8 +126,10 @@ No terminal
 
 .. code-block:: text
 
-   ERROR markdown_linker.main: run stopped, nothing was changed: 1 page(s) have no type and there is no terminal to ask for one:
-     /eps.md
+   ERROR markdown_linker.main: run stopped, nothing was changed: 3 page(s) have no type and there is no terminal to ask for one:
+     /Cars/chevy.md
+     /Cars/honda.md
+     /beta.md
    Fix: add "type: <one of note, quote, book, landing, recipe, idea, plan, connection, howto, chapter>" to each page, or run with --default-type TYPE or --no-type-check (or set DEFAULT_TYPE, or TYPE_CHECK: false, in .markdown_linker).
 
 Exit code 3. It prints even with ``-q``. In the :doc:`git_hook` it blocks

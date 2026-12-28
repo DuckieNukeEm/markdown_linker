@@ -16,35 +16,45 @@ in :doc:`mdpage`. :doc:`commands` lists them all.
 Example
 -------
 
-A wiki in ``w/`` with ``alpha.md`` linking to ``beta.md``, and a
-``.markdown_linker`` in the current folder:
+The example wiki in ``wiki/``: ``alpha.md`` and ``beta.md`` at the root, and
+the folders ``Food`` (``Cookies.md``, ``Cake.md``), ``Books``
+(``pride and prejudice.md``, ``Stranger in a Strange Land.md``) and ``Cars``
+(``honda.md``, ``chevy.md``). ``.markdown_linker`` is in the folder that
+holds ``wiki/``:
 
 .. code-block:: yaml
 
    SQLITE_DB_PATH: wiki.db
-   ROOT_DIR: w
+   ROOT_DIR: wiki
 
 .. code-block:: text
 
    $ markdown_linker --default-type note
+   INFO markdown_linker.book.book: updated /Books/Stranger in a Strange Land.md
+   INFO markdown_linker.book.book: updated /Books/pride and prejudice.md
+   INFO markdown_linker.book.book: updated /Cars/chevy.md
+   INFO markdown_linker.book.book: updated /Cars/honda.md
+   INFO markdown_linker.book.book: updated /Food/Cake.md
+   INFO markdown_linker.book.book: updated /Food/Cookies.md
    INFO markdown_linker.book.book: updated /alpha.md
    INFO markdown_linker.book.book: updated /beta.md
-   INFO markdown_linker.main: updated 2 page(s): +1 backlinks, -0 removed, 2 re-typed, 0 skipped
+   INFO markdown_linker.main: updated 8 page(s): +7 backlinks, -0 removed, 3 re-typed, 0 skipped
 
-``beta.md`` afterwards (``id`` and ``date`` vary):
+``beta.md`` afterwards (``id`` and ``date`` vary). Alpha links to it, so it
+has a backlink; it had no ``type``, so it got ``note``:
 
 .. code-block:: markdown
 
    ---
    title: Beta
-   tags: writing
-   id: f9fa8d2ab79247928f660017b49afa8a
+   tags: intro
+   id: e7e15701b5254d79a33a9df649b44908
    backlink: true
    lock: false
    type: note
-   date: 2026-12-27T17:00:56.397Z
+   date: 2026-12-28T18:28:13.136Z
    ---
-   Short sentences.
+   Short sentences. Back to [[alpha]].
 
    # Backlinks
 
@@ -60,27 +70,26 @@ Run it again and nothing changes:
 Every option
 ------------
 
-Every run flag in one call. ``--dry-run`` keeps it from writing anything;
-``-q`` hides the INFO lines, but the dry-run report still prints:
+Every run flag in one call, after ``wiki/Cars/chevy.md`` was deleted by
+hand. ``--dry-run`` keeps it from writing anything; ``-q`` hides the INFO
+lines, but the dry-run report still prints:
 
 .. code-block:: text
 
-   $ markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
-         --types .md --no-change-only --tag-case lower \
-         --default-type note --dry-run -q
+   $ markdown_linker /Food/Cookies.md --root wiki --db wiki.db \
+         --deleted /Cars/chevy.md --types .md --no-change-only \
+         --tag-case lower --default-type note --dry-run -q
    DRY RUN: no pages written, no database changes kept.
 
-   Pages: 4 would change
-     /gamma.md
-       ~ front matter  adds backlink, date, id, lock, type
-       ~ front matter  tags "Writing" -> "writing"
-     /alpha.md
-       + backlink  [Gamma](/gamma.md)
-       ...
-     /Mind_Map.md
-       ~ mind map regenerated
+   Pages: 1 would change
+     /Food/Cookies.md
+       ~ front matter  tags "['food', 'Baking']" -> "['food', 'baking']"
+       ~ front matter  date "2026-12-28T18:25:06.875Z" -> "2026-12-28T18:28:18.008Z"
 
-   Tables: 8 rows would change
+   Tables: 7 rows would change
+     md_tracker
+       update  unique_id=e9bc48857e854373814f88fa20fcfbaf  tags food, Baking -> food, baking  ...
+       delete  unique_id=2d817a3085704bac988089002be81133  file_path=/Cars/chevy.md  title=Chevy  ...
      ...
 
 ``--validate-database`` was left out of that call because it reads every
@@ -100,8 +109,8 @@ which types every page without asking anyway.
      - zero or more file paths or wiki paths
      - every page
      - The pages to read. A path that exists from the current folder, under
-       ``ROOT_DIR``, is a file path (``wiki/notes/a.md``); anything else is
-       a wiki path, measured from ``ROOT_DIR`` (``/notes/a.md``). Pages that
+       ``ROOT_DIR``, is a file path (``wiki/Food/Cake.md``); anything else
+       is a wiki path, measured from ``ROOT_DIR`` (``/Food/Cake.md``). Pages that
        need a new backlink are read too.
    * - ``--root``
      - path
@@ -170,16 +179,17 @@ for that run only. :doc:`configuration` explains the order.
 Which pages a run reads
 -----------------------
 
-===========================  ===============================================
-Call                         Pages read
-===========================  ===============================================
-``markdown_linker``          every page under ``ROOT_DIR``
-``markdown_linker /a.md``    ``/a.md``, plus pages it must add a backlink to
-                             or remove one from
-``--change-only``            pages modified since ``LAST_UPDATE``
-``--validate-database``      every page; also forgets pages gone from disk
-``--deleted /old.md``        no extra pages; drops ``/old.md``'s links
-===========================  ===============================================
+=================================  =============================================
+Call                               Pages read
+=================================  =============================================
+``markdown_linker``                every page under ``ROOT_DIR``
+``markdown_linker /Food/Cake.md``  ``/Food/Cake.md``, plus pages it must add a
+                                   backlink to or remove one from
+``--change-only``                  pages modified since ``LAST_UPDATE``
+``--validate-database``            every page; also forgets pages gone from disk
+``--deleted /Cars/chevy.md``       no extra pages; drops ``/Cars/chevy.md``'s
+                                   links
+=================================  =============================================
 
 Hidden folders (``.git``) are skipped. ``.html`` files are read only if
 ``.html`` is in ``--types``.
@@ -203,12 +213,12 @@ What a run writes
 Output
 ------
 
-Every written page logs ``updated /path.md``. The run ends with one summary
+Every written page logs ``updated`` and its path (``updated /beta.md``). The run ends with one summary
 line (``would update`` in a dry run):
 
 .. code-block:: text
 
-   INFO markdown_linker.main: updated 3 page(s): +2 backlinks, -0 removed, 1 re-typed, 0 skipped
+   INFO markdown_linker.main: updated 8 page(s): +7 backlinks, -0 removed, 3 re-typed, 0 skipped
 
 ======================  ====================================================
 Part                    Meaning
@@ -224,7 +234,8 @@ If any page was skipped, a WARNING follows (shown even with ``-q``):
 
 .. code-block:: text
 
-   WARNING markdown_linker.book.book: skipping page with invalid front matter: /SlipBox/x.md: ...
+   WARNING markdown_linker.book.book: skipping page with invalid front matter: /Cars/chevy.md: while parsing a flow sequence
+   ...
    WARNING markdown_linker.main: 1 page(s) skipped (see warnings above)
 
 Logs go to stderr. The dry-run report goes to stdout.
@@ -242,8 +253,8 @@ checked first; a bad one, or an unknown key, writes nothing.
 .. code-block:: text
 
    $ markdown_linker config set TAG_CASE=lower DEFAULT_TYPE=note
-   INFO markdown_linker.settings: stored TAG_CASE = 'lower' in /srv/.markdown_linker
-   INFO markdown_linker.settings: stored DEFAULT_TYPE = 'note' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored TAG_CASE = 'lower' in ~/.markdown_linker
+   INFO markdown_linker.settings: stored DEFAULT_TYPE = 'note' in ~/.markdown_linker
 
    $ markdown_linker config set TAG_CASE=shouty
    ERROR markdown_linker.main: TAG_CASE must be one of keep, lower, upper, proper
@@ -308,11 +319,15 @@ Python
 
    from markdown_linker.main import RunOptions, run
 
+   from pathlib import Path
+
    written = run(
-       "/srv/wiki",                      # ROOT_DIR
-       "/srv/wiki/.git/backlinks.db",    # database
-       RunOptions(markdown_list=("/a.md",), default_type="note"),
+       Path("wiki").resolve(),         # ROOT_DIR
+       Path("wiki.db").resolve(),      # database (must be absolute)
+       RunOptions(markdown_list=("/alpha.md",), default_type="note"),
    )
+   # on the fresh example wiki:
+   # ['/alpha.md', '/beta.md', '/Books/pride and prejudice.md']
    # written: wiki paths of the pages written (or, with dry_run=True,
    # that would be)
 

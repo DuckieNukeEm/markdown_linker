@@ -69,13 +69,14 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
 
 .. code-block:: text
 
-   $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=w TAG_CASE=lower
-   INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in /srv/.markdown_linker
-   INFO markdown_linker.settings: stored ROOT_DIR = 'w' in /srv/.markdown_linker
-   INFO markdown_linker.settings: stored TAG_CASE = 'lower' in /srv/.markdown_linker
+   $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=wiki TAG_CASE=lower
+   INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in ~/.markdown_linker
+   INFO markdown_linker.settings: stored ROOT_DIR = 'wiki' in ~/.markdown_linker
+   INFO markdown_linker.settings: stored TAG_CASE = 'lower' in ~/.markdown_linker
 
    $ markdown_linker config set --in-db TAG_CASE=upper
    INFO markdown_linker.settings: stored TAG_CASE = 'upper'
+   WARNING markdown_linker.settings: TAG_CASE is also set in .markdown_linker, which takes precedence
 
    $ markdown_linker config get TAG_CASE
    "lower"
@@ -95,17 +96,17 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
 .. code-block:: text
 
    $ markdown_linker config show
-   SQLITE_DB_PATH = "/srv/wiki.db"  (from .markdown_linker)
-   ROOT_DIR = "/srv/w"  (from .markdown_linker)
+   SQLITE_DB_PATH = "~/wiki.db"  (from .markdown_linker)
+   ROOT_DIR = "~/wiki"  (from .markdown_linker)
    BACKLINK_FILE_TYPES = [".md"]  (from .markdown_linker)
    CHANGE_ONLY = false  (from .markdown_linker)
    TAG_CASE = "upper"  (from database)
-   PAGE_TYPES = ["note", "quote", "book", "essay"]  (from .markdown_linker)
+   PAGE_TYPES = ["note", "recipe", "book", "car"]  (from .markdown_linker)
    MINDMAP_PAGE_LOC = "/Mind_Map.md"  (from .markdown_linker)
    DEFAULT_TYPE = null  (from default)
-   EXTRA_PAGE_TYPES = ["essay"]  (from .markdown_linker)
+   EXTRA_PAGE_TYPES = ["car"]  (from .markdown_linker)
    TYPE_CHECK = false  (from .markdown_linker)
-   TEMPLATES_DIR = "/srv/templates"  (from .markdown_linker)
+   TEMPLATES_DIR = "~/templates"  (from .markdown_linker)
    PROPAGATE_TITLES = false  (from .markdown_linker)
    BACKLINK_CONTEXT = true  (from .markdown_linker)
    BACKLINK_GROUP_BY_TYPE = false  (from .markdown_linker)
@@ -142,7 +143,7 @@ resolved against the folder ``.markdown_linker`` is in.
    markdown_linker config set SQLITE_DB_PATH=.git/backlinks.db
 
    # flag
-   markdown_linker --db /srv/wiki/.git/backlinks.db
+   markdown_linker --db wiki/.git/backlinks.db
 
 ``config set --in-db SQLITE_DB_PATH=x`` is refused with exit code 1, because
 the database can't hold its own location. ``config unset SQLITE_DB_PATH`` is
@@ -169,7 +170,7 @@ The wiki root, which ``/`` means in a link.
    ROOT_DIR: wiki
 
    # database (absolute path, used with --db and no .markdown_linker)
-   markdown_linker config set --in-db --db wiki.db ROOT_DIR=/srv/wiki
+   markdown_linker config set --in-db --db ~/wiki.db ROOT_DIR=~/wiki
 
    # flag
    markdown_linker --root wiki
@@ -279,10 +280,10 @@ isn't in the list is stored with no type, and the run logs a warning. See
 .. code-block:: bash
 
    # .markdown_linker
-   PAGE_TYPES: [note, essay]
+   PAGE_TYPES: [note, recipe, book]
 
    # database
-   markdown_linker config set --in-db "PAGE_TYPES=[note, essay]"
+   markdown_linker config set --in-db "PAGE_TYPES=[note, recipe, book]"
 
 .. _cfg-extra-page-types:
 
@@ -303,10 +304,10 @@ added twice. A mapping or a number is an error.
 .. code-block:: bash
 
    # .markdown_linker
-   EXTRA_PAGE_TYPES: [essay, poem]
+   EXTRA_PAGE_TYPES: [recipe, car]
 
    # database
-   markdown_linker config set --in-db "EXTRA_PAGE_TYPES=[essay, poem]"
+   markdown_linker config set --in-db "EXTRA_PAGE_TYPES=[recipe, car]"
 
 .. _cfg-default-type:
 
@@ -437,16 +438,20 @@ run, every link to it whose text was exactly the old title gets the new
 one, in every page that links to it (opened as needed, even ones not given
 to the run). Off by default because it rewrites your text.
 
-===========================================  =================================
-Before (title "Beta" becomes "Bee")          After
-===========================================  =================================
-``[Beta](/b.md)``                            ``[Bee](/b.md)``
-``[[Beta]]``, ``[[beta]]``                   ``[[Bee]]`` (a wikilink name
-                                             matches ignoring case, as it
-                                             resolves)
-``[[b|Beta]]``                               ``[[b|Bee]]``
-``[the beta](/b.md)``, ``[beta](/b.md)``     unchanged (not exactly the title)
-===========================================  =================================
+============================================  =================================
+Before (title "Cake" becomes "Gateau")        After
+============================================  =================================
+``[Cake](Cake.md)``                           ``[Gateau](Cake.md)``
+``[[Cake]]``, ``[[cake]]``                    ``[[Gateau]]`` (a wikilink name
+                                              matches ignoring case, as it
+                                              resolves)
+``[[Food/Cake|Cake]]``                        ``[[Food/Cake|Gateau]]``
+``[the cake](Cake.md)``, ``[cake](Cake.md)``  unchanged (not exactly the title)
+============================================  =================================
+
+In the example wiki, ``/Food/Cookies.md`` links to Cake; after
+``title: Gateau`` the run logs
+``/Food/Cookies.md: 4 link(s) retitled 'Gateau'``.
 
 Links in code and backlinks sections are left alone (backlinks sections
 always follow titles anyway). Locked pages are not written, with a warning.
@@ -481,7 +486,7 @@ text (links reduced to their text, list and quote markers dropped, cut to
 
    # Backlinks
 
-   - [Alpha](/alpha.md): "See Beta for more."
+   - [Alpha](/alpha.md): "Start here. See Beta and Pride and Prejudice."
 
 The line is stored in ``linkage.context`` whenever the linking page is read,
 whatever this setting says, so turning it on needs one
@@ -511,7 +516,8 @@ Database                yes
 
 ``true``: the backlinks section gets a ``## <type>`` heading per type of
 the linking pages, in name order, with ``## untyped`` last. With
-``BACKLINK_CONTEXT`` too, each line also has its context.
+``BACKLINK_CONTEXT`` too, each line also has its context. ``beta.md`` (Alpha
+is a ``note``) and ``alpha.md`` (Beta has no type):
 
 .. code-block:: markdown
 
@@ -521,9 +527,13 @@ the linking pages, in name order, with ``## untyped`` last. With
 
    - [Alpha](/alpha.md)
 
+.. code-block:: markdown
+
+   # Backlinks
+
    ## untyped
 
-   - [Dee](/dee.md)
+   - [Beta](/beta.md)
 
 With either setting on, a run also opens every page that the pages it reads
 link to, so a changed line or type reaches the section it shows in. That
@@ -551,24 +561,25 @@ Database                yes
 
 Every run writes one page per tag to this folder, ``<folder>/<slug>.md``,
 listing the pages with that tag by title. The slug is the tag lowercased,
-with every run of other characters made a ``-`` (``Machine Learning`` ->
-``machine-learning.md``). Tags with the same slug (``Python``,
-``python``) share a page, under a ``## tag`` heading each.
+with every run of other characters made a ``-`` (``scifi`` ->
+``scifi.md``, ``Sci Fi`` -> ``sci-fi.md``). Tags with the same slug
+(``Baking`` on Cookies, ``baking`` on Cake) share a page, under a
+``## tag`` heading each.
 
 .. code-block:: markdown
 
    ---
-   title: 'Tag: python'
+   title: 'Tag: food'
    description: Generated by markdown_linker. Edits are lost.
    published: true
    editor: markdown
-   id: markdown_linker-tag-python
+   id: markdown_linker-tag-food
    backlink: false
    lock: true
    ---
 
-   - [Alpha](/alpha.md)
-   - [Beta](/beta.md)
+   - [Cake](/Food/Cake.md)
+   - [Cookies](/Food/Cookies.md)
 
 The rules:
 
@@ -599,31 +610,31 @@ parsed as YAML, and each key is logged:
 
 .. code-block:: text
 
-   $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=w "BACKLINK_FILE_TYPES=[.md]" \
-         CHANGE_ONLY=false TAG_CASE=lower "PAGE_TYPES=[note, quote, book]" \
-         "EXTRA_PAGE_TYPES=[essay]" DEFAULT_TYPE=note TYPE_CHECK=false \
+   $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=wiki "BACKLINK_FILE_TYPES=[.md]" \
+         CHANGE_ONLY=false TAG_CASE=lower "PAGE_TYPES=[note, recipe, book]" \
+         "EXTRA_PAGE_TYPES=[car]" DEFAULT_TYPE=note TYPE_CHECK=false \
          MINDMAP_PAGE_LOC=Mind_Map.md TEMPLATES_DIR=templates PROPAGATE_TITLES=false \
          BACKLINK_CONTEXT=true BACKLINK_GROUP_BY_TYPE=false TAG_PAGES_DIR=tags
-   INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in ~/.markdown_linker
    ...
-   INFO markdown_linker.settings: stored TAG_PAGES_DIR = 'tags' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored TAG_PAGES_DIR = 'tags' in ~/.markdown_linker
 
 The file it writes:
 
 .. code-block:: yaml
 
    SQLITE_DB_PATH: wiki.db
-   ROOT_DIR: w
+   ROOT_DIR: wiki
    BACKLINK_FILE_TYPES:
    - .md
    CHANGE_ONLY: false
    TAG_CASE: lower
    PAGE_TYPES:
    - note
-   - quote
+   - recipe
    - book
    EXTRA_PAGE_TYPES:
-   - essay
+   - car
    DEFAULT_TYPE: note
    TYPE_CHECK: false
    MINDMAP_PAGE_LOC: Mind_Map.md

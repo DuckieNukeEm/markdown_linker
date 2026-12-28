@@ -15,17 +15,15 @@ unless ``--refresh`` runs first.
 .. code-block:: text
 
    $ markdown_linker report
-   Broken links: 13
-     /SlipBox/...md -> /SlipBox/missing.md
-     ...
-   Pages with no links in or out: 59
-     ...
-   Tags that differ only by case: 16
-     accuracy: Accuracy, accuracy
-     actions: Actions, actions
-     ...
-   Untyped pages: 183
-     ...
+   Broken links: 1
+     /Cars/chevy.md -> /Cars/Honda.md
+   Pages with no links in or out: 0
+   Tags that differ only by case: 1
+     baking: Baking, baking
+   Untyped pages: 3
+     /Cars/chevy.md
+     /Cars/honda.md
+     /beta.md
 
 For scripts and CI, ``--json`` prints the same lists keyed by check, and
 ``--fail-on`` turns chosen checks into a failing exit code:
@@ -33,7 +31,7 @@ For scripts and CI, ``--json`` prints the same lists keyed by check, and
 .. code-block:: text
 
    $ markdown_linker report --json --fail-on broken
-   {"broken": ["/SlipBox/...md -> /SlipBox/missing.md", ...], "orphans": [...], "case_tags": [...], "untyped": [...]}
+   {"broken": ["/Cars/chevy.md -> /Cars/Honda.md"], "orphans": [], "case_tags": ["baking: Baking, baking"], "untyped": ["/Cars/chevy.md", "/Cars/honda.md", "/beta.md"]}
    ERROR markdown_linker.main: report --fail-on: broken found something
    $ echo $?
    4
@@ -113,17 +111,20 @@ Move a page and rewrite every link to it in other pages.
 
 .. code-block:: text
 
-   $ markdown_linker move /Recipes/cacio_e_pepe.md /Recipes/Pasta/cacio_e_pepe.md
-   moved /Recipes/cacio_e_pepe.md -> /Recipes/Pasta/cacio_e_pepe.md; rewrote 1 link(s) in 1 page(s)
+   $ markdown_linker move /Food/Cake.md /Food/Desserts/Cake.md
+   moved /Food/Cake.md -> /Food/Desserts/Cake.md; rewrote 1 link(s) in 1 page(s)
+
+``/Food/Cookies.md`` had ``[Cake](Cake.md)``; it now has
+``[Cake](Desserts/Cake.md)``, still relative.
 
 Every option:
 
 .. code-block:: text
 
-   $ markdown_linker move /Recipes/cacio_e_pepe.md /Recipes/Pasta/cacio_e_pepe.md \
-         --root Wiki --db Wiki/backlinks.db --dry-run -q
-   would move /Recipes/cacio_e_pepe.md -> /Recipes/Pasta/cacio_e_pepe.md; would rewrite 1 link(s) in 1 page(s)
-     /Recipes/RecipesLandingPage.md: 1 link(s)
+   $ markdown_linker move /Food/Cake.md /Food/Desserts/Cake.md \
+         --root wiki --db wiki.db --dry-run -q
+   would move /Food/Cake.md -> /Food/Desserts/Cake.md; would rewrite 1 link(s) in 1 page(s)
+     /Food/Cookies.md: 1 link(s)
 
 .. list-table::
    :header-rows: 1
@@ -136,7 +137,8 @@ Every option:
    * - ``OLD``
      - path (required)
      -
-     - The page to move. Either a wiki path (``/a.md``) or a file path that
+     - The page to move. Either a wiki path (``/Food/Cake.md``) or a file
+       path (``wiki/Food/Cake.md``) that
        exists under the wiki root.
    * - ``NEW``
      - ``.md`` path (required)
@@ -171,10 +173,10 @@ What it does, in order:
    which may be stale. Every link that resolves to OLD (any form in
    :doc:`concepts`) is rewritten to NEW, in the form it was written:
 
-   * ``/a.md`` stays absolute; ``a.md`` or ``../a.md`` stays relative to its
-     page
+   * ``/Food/Cake.md`` stays absolute; ``Cake.md`` or ``../Food/Cake.md``
+     stays relative to its page
    * no ``.md`` stays without; a Wiki.js ``/en`` prefix is kept
-   * ``[[old]]`` gets the new file name; ``[[folder/old]]`` the new path;
+   * ``[[Cake]]`` gets the new file name; ``[[Food/Cake]]`` the new path;
      a path is also used when the new name alone would be ambiguous
    * ``[[Title]]`` links that matched a page title are left alone (a move
      doesn't change the title)
@@ -211,19 +213,20 @@ becomes its text instead of being left broken.
 
 .. code-block:: text
 
-   $ markdown_linker delete /Books/How_To_Read_A_Book.md --dry-run
-   would delete /Books/How_To_Read_A_Book.md; 17 link(s) in 17 page(s) point at it
-     /Books/BooksLandingPage.md: 1 link(s)
-     /SlipBox/a_basic_maxim_of_good_writing.md: 1 link(s)
-     ...
-   $ markdown_linker delete /Books/How_To_Read_A_Book.md --unlink -q
-   deleted /Books/How_To_Read_A_Book.md; unlinked 17 link(s) in 17 page(s)
+   $ markdown_linker delete /Cars/chevy.md --dry-run
+   would delete /Cars/chevy.md; 1 link(s) in 1 page(s) point at it
+     /Cars/honda.md: 1 link(s)
+   $ markdown_linker delete /Cars/chevy.md --unlink -q
+   deleted /Cars/chevy.md; unlinked 1 link(s) in 1 page(s)
+
+``/Cars/honda.md`` had ``Compare [Chevy](chevy.md).``; it now reads
+``Compare Chevy.``
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker delete /Books/How_To_Read_A_Book.md --unlink --root Wiki --db Wiki/backlinks.db --dry-run -q
+   markdown_linker delete /Cars/chevy.md --unlink --root wiki --db wiki.db --dry-run -q
 
 .. list-table::
    :header-rows: 1
@@ -236,7 +239,8 @@ Every option:
    * - ``PAGE``
      - path (required)
      -
-     - The page to delete: a wiki path (``/a.md``) or a file path that
+     - The page to delete: a wiki path (``/Cars/chevy.md``) or a file path
+       (``wiki/Cars/chevy.md``) that
        exists under the wiki root.
    * - ``--unlink``
      - flag
@@ -268,15 +272,15 @@ Every option:
 
 What ``--unlink`` writes, for a link to the deleted page:
 
-==================================  =====================
-Before                              After
-==================================  =====================
-``[Beta](/b.md)``                   ``Beta``
-``![pic](/b.md)``                   ``pic``
-``[[b]]`` / ``[[b|Bee]]``           ``b`` / ``Bee``
-``[the b][r]``                      ``the b``
-``[r]: /b.md`` (definition)         line removed
-==================================  =====================
+====================================  ======================
+Before                                After
+====================================  ======================
+``[Chevy](/Cars/chevy.md)``           ``Chevy``
+``![pic](/Cars/chevy.md)``            ``pic``
+``[[chevy]]`` / ``[[chevy|Bowtie]]``  ``chevy`` / ``Bowtie``
+``[the chevy][r]``                    ``the chevy``
+``[r]: /Cars/chevy.md`` (definition)  line removed
+====================================  ======================
 
 Links in code and in backlinks sections are left alone; locked pages, and
 pages whose front matter can't be read, are not written, and a warning names
@@ -305,19 +309,19 @@ List places where a page writes another page's title without linking it.
 .. code-block:: text
 
    $ markdown_linker mentions
-   /Books/How_Countries_Go_Broke_The_Big_Cycle.md: "The Mechanics in Numbers and Equations" line 25
-   /Books/How_Countries_Go_Broke_The_Big_Cycle.md: "The Archetypical Sequence" line 28
-   /SlipBox/SlipBoxLandingPage.md: "Slip Box" line 16
-   ...
+   /alpha.md: "Cookies" line 11
    $ markdown_linker mentions --fix -q
-   ...
-   linked 6 mention(s) in 5 page(s)
+   /alpha.md: "Cookies" line 11
+   linked 1 mention(s) in 1 page(s)
+
+``/alpha.md`` had ``On weekends I bake Cookies.``; it now reads ``On weekends
+I bake [Cookies](/Food/Cookies.md).``
 
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker mentions --fix --min-length 4 --root Wiki --db Wiki/backlinks.db -q
+   markdown_linker mentions --fix --min-length 4 --root wiki --db wiki.db -q
 
 .. list-table::
    :header-rows: 1
@@ -331,13 +335,13 @@ Every option:
      - flag
      - off
      - Link the listed mentions: the words stay as written and become
-       ``[words](/target.md)``. Then ``markdown_linker`` runs on the
+       ``[words](/Food/Cookies.md)``. Then ``markdown_linker`` runs on the
        changed pages. Locked pages are listed but not written.
    * - ``--min-length``
      - integer
      - ``4``
      - Ignore titles shorter than this many characters, so short titles
-       like "Ox" don't match everywhere.
+       don't match everywhere (``--min-length 5`` skips "Beta" and "Cake").
    * - ``--root``
      - path
      - ``ROOT_DIR``
@@ -362,8 +366,8 @@ How a mention is found:
   page is meant. Generated pages are not read.
 * Only body text is searched: not the front matter, code, existing links,
   headings, or the backlinks section.
-* A title matches whole words, ignoring case: "Beta" matches "beta" but not
-  "Betamax". Where titles overlap, the longest wins ("Big Data" over "Big").
+* A title matches whole words, ignoring case: "Cake" matches "cake" but not
+  "Cakes". Where titles overlap, the longest wins.
 * A page's own title, and pages it already links to, are skipped.
 * Each page lists the first mention of each title only, with its line in
   the file (front matter counted). ``--fix`` links that one.
