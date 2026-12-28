@@ -36,7 +36,7 @@ from markdown_linker.page_type import (
     prompt_type,
     untyped,
 )
-from markdown_linker.report import ReportError
+from markdown_linker.report import CHECKS, ReportError, as_json, failing
 from markdown_linker.report import render as render_health
 from markdown_linker.report import report as health_report
 from markdown_linker.settings import (
@@ -441,21 +441,66 @@ def _move_cli(argv: Sequence[str]) -> int:
     return 0
 
 
+REPORT_CHECKS = {key.replace("_", "-"): key for key, _, _ in CHECKS}
+
+
+def _check_names(value: str) -> list[str]:
+    """'broken,case-tags' -> ['broken', 'case_tags']; argparse error if bad."""
+    names = [n.strip() for n in value.split(",") if n.strip()]
+    bad = [n for n in names if n not in REPORT_CHECKS]
+    if bad or not names:
+        raise argparse.ArgumentTypeError(
+            f"{value!r}: choose from {', '.join(REPORT_CHECKS)}"
+        )
+    return [REPORT_CHECKS[n] for n in names]
+
+
 def _report_cli(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="markdown_linker report",
         description="List broken links, pages with no links, tags that "
-        "differ only by case, and untyped pages. Read-only.",
+        "differ only by case, and untyped pages. Read-only, unless "
+        "--refresh.",
     )
     parser.add_argument("--db", help="path of the SQLite database")
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="print {" + ", ".join(f'"{k}": [...]' for k, _, _ in CHECKS) + "}",
+    )
+    parser.add_argument(
+        "--fail-on",
+        nargs="+",
+        type=_check_names,
+        default=[],
+        metavar="CHECK",
+        help="exit 4 if any of these finds something: "
+        + ", ".join(REPORT_CHECKS)
+        + " (space- or comma-separated)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="run over every page first (a normal run with your settings)",
+    )
     args = parser.parse_args(argv)
+    if args.refresh:
+        code = cli([*(["--db", args.db] if args.db else []), "-q"])
+        if code:
+            return code
     setup_logging(False)
     try:
         _, db_path = locate(args.db, Path.cwd())
-        print(render_health(health_report(db_path)))
+        sections = health_report(db_path)
     except (SettingsError, ReportError) as exc:
         log.error("%s", exc)
         return 1
+    print(as_json(sections) if args.json else render_health(sections))
+    failed = failing(sections, {k for names in args.fail_on for k in names})
+    if failed:
+        names = ", ".join(key.replace("_", "-") for key in failed)
+        log.error("report --fail-on: %s found something", names)
+        return 4
     return 0
 
 

@@ -96,6 +96,10 @@ I want to…
      - :doc:`maintenance` (``move``)
    * - delete a page
      - :doc:`concepts` (Moving and deleting pages)
+   * - fail a CI job on broken links (``report --fail-on``)
+     - :doc:`maintenance` (``report``)
+   * - use my own templates for new pages
+     - :doc:`mdpage` (Body templates)
    * - find broken links and orphan pages
      - :doc:`maintenance` (``report``)
    * - draw the wiki as a graph in Wiki.js
@@ -178,7 +182,7 @@ markdown_linker init / hook / config / snippet / report / move
    * - removed flags: ``--config``, ``--del-config``, ``--wikijs-snippet``,
        ``--MINDMAP_PAGE_LOC``, ``--ignore-type-check``
      - :doc:`running` (Removed flags)
-   * - ``report --db``, ``-h``
+   * - ``report --db``, ``--json``, ``--fail-on``, ``--refresh``, ``-h``
      - :doc:`maintenance`
    * - ``move OLD NEW``, ``--root``, ``--db``, ``--dry-run``, ``-q``, ``-h``
      - :doc:`maintenance`
@@ -202,7 +206,7 @@ mdpage
      - Defined in
    * - ``new LOCATION``, ``--title``, ``--tags``, ``--type``, ``--citation``, ``--lock`` / ``--no-lock``, ``--backlink`` / ``--no-backlink``, ``--force``, ``-N`` / ``--no-open``
      - :doc:`mdpage`
-   * - ``search LOCATION TERM``, ``-t`` / ``--title``, ``-g`` / ``--tags``, ``-b`` / ``--body``, ``-a`` / ``--all``, ``--root``, ``--db``, ``--json``, ``--paths``
+   * - ``search [LOCATION] TERM``, ``-t`` / ``--title``, ``-g`` / ``--tags``, ``-b`` / ``--body``, ``-a`` / ``--all``, ``--root``, ``--db``, ``--json``, ``--paths``
      - :doc:`mdpage`
    * - ``link MD_FILE``, ``--root``
      - :doc:`mdpage`
@@ -250,6 +254,9 @@ Settings (``.markdown_linker`` keys)
    * - ``MINDMAP_PAGE_LOC``
      - ``--mindmap-page-loc``
      - :ref:`cfg-mindmap`
+   * - ``TEMPLATES_DIR``
+     - none (``mdpage new`` only)
+     - :ref:`cfg-templates-dir`
    * - ``LAST_UPDATE``, ``LAST_RUN``
      - none (written by every run)
      - :doc:`configuration` (Reserved keys)
@@ -280,6 +287,9 @@ Exit codes
    * - 3
      - Pages without a type and no terminal to ask. Nothing was changed.
      - ``markdown_linker``, the hook
+   * - 4
+     - A ``--fail-on`` check found something.
+     - ``markdown_linker report``
 
 
 Files and terms

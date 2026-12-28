@@ -37,6 +37,7 @@ MINDMAP_KEY = "MINDMAP_PAGE_LOC"
 DEFAULT_TYPE_KEY = "DEFAULT_TYPE"
 EXTRA_PAGE_TYPES_KEY = "EXTRA_PAGE_TYPES"
 TYPE_CHECK_KEY = "TYPE_CHECK"
+TEMPLATES_KEY = "TEMPLATES_DIR"
 WRITTEN_KEYS = frozenset({"LAST_UPDATE", "LAST_RUN"})  # markdown_linker's own
 RESERVED = frozenset({DB_KEY, OLD_DB_KEY, *WRITTEN_KEYS})
 _RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
@@ -54,8 +55,9 @@ DEFAULTS: dict[str, Any] = {
     DEFAULT_TYPE_KEY: None,
     EXTRA_PAGE_TYPES_KEY: [],
     TYPE_CHECK_KEY: False,
+    TEMPLATES_KEY: None,
 }
-_PATH_KEYS = (DB_KEY, ROOT_KEY)
+_PATH_KEYS = (DB_KEY, ROOT_KEY, TEMPLATES_KEY)
 KNOWN_KEYS = frozenset({*DEFAULTS, ROOT_KEY})  # settable in either place
 
 HELP_TEXT = """\
@@ -77,7 +79,8 @@ COMMANDS
   markdown_linker config unset KEY ... [--in-db]
   markdown_linker config show            every setting and where it's from
   markdown_linker snippet                mind map viewer for Wiki.js Head HTML
-  markdown_linker report [--db DB]       broken links, unlinked pages,
+  markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]
+                                         broken links, unlinked pages,
                                          case-twin tags, untyped pages
   markdown_linker move OLD NEW [--dry-run]
                                          move a page, rewrite links to it
@@ -101,6 +104,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
   DEFAULT_TYPE: note                     optional: type for untyped pages
   TYPE_CHECK: false                      optional: true asks for a type
+  TEMPLATES_DIR: templates               optional: mdpage new's own templates
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -146,6 +150,7 @@ EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)
   2 duplicate page ids, or a bad or removed flag
   3 pages have no type and no terminal to ask (or you quit the prompt)
+  4 report --fail-on: a chosen check found something
 """.replace(
     "{DEFAULT_TYPES}",
     textwrap.fill(
@@ -298,6 +303,10 @@ def resolve(
             f"{TAG_CASE_KEY} must be one of {', '.join(TAG_CASES)}"
         )
     merged[MINDMAP_KEY] = _mind_map_page(merged[MINDMAP_KEY])
+    if merged[TEMPLATES_KEY] is not None and not isinstance(
+        merged[TEMPLATES_KEY], str
+    ):
+        raise SettingsError(f"{TEMPLATES_KEY} must be a folder path")
     _check_type_settings(merged)
     return merged
 

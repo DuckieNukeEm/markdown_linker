@@ -260,3 +260,42 @@ def test_json_no_match_is_empty_list_and_exit_1(wiki: Wiki, capsys) -> None:
 def test_json_and_paths_are_exclusive(wiki: Wiki) -> None:
     with pytest.raises(SystemExit):
         main(["search", "wiki", "luck", "--json", "--paths"])
+
+
+# ---------------------------------------------------------------------------
+# LOCATION is optional
+# ---------------------------------------------------------------------------
+
+
+def test_location_defaults_to_root_dir(wiki: Wiki, capsys) -> None:
+    assert search(capsys, "luck") == search(capsys, "wiki", "luck")
+    assert search(capsys, "luck")[0] == 0
+
+
+def test_first_word_is_location_only_if_a_folder(wiki: Wiki, capsys) -> None:
+    code, out = search(capsys, "life", "luck")  # no folder "life": two terms
+    assert (code, out) == (0, [LUCK])
+
+
+def test_folder_location_still_limits(wiki: Wiki, capsys) -> None:
+    assert search(capsys, "wiki/Books", "luck") == (1, [])
+    assert set(search(capsys, "wiki/SlipBox", "luck")[1]) == {
+        "[Thinking in Bets](/SlipBox/bets.md)",
+        LUCK,
+    }
+
+
+def test_single_word_that_is_a_folder_is_a_term(
+    wiki: Wiki, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(wiki.root)
+    code, out = search(capsys, "SlipBox")  # no terms left: it's the term
+    assert code == 1
+
+
+def test_no_location_and_no_root_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["search", "luck"]) == 1
+    assert "--root" in capsys.readouterr().err

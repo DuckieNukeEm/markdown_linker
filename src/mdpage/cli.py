@@ -55,8 +55,14 @@ def _new_parser(sub: argparse._SubParsersAction) -> None:
 
 def _search_parser(sub: argparse._SubParsersAction) -> None:
     find = sub.add_parser("search", help="find pages under a folder")
-    find.add_argument("location", type=Path)
-    find.add_argument("terms", nargs="+", metavar="TERM")
+    find.add_argument(
+        "words",
+        nargs="+",
+        metavar="[LOCATION] TERM",
+        help="LOCATION: a folder to search (default: the wiki root); the "
+        "first word is LOCATION only if it is an existing folder and more "
+        "words follow",
+    )
     find.add_argument(
         "-a", "--all", action="store_true", help="title, tags and page text"
     )
@@ -98,13 +104,28 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _location(words: Sequence[str], root_flag: Optional[str]):
+    """(LOCATION folder, terms): the first word is LOCATION only if it is an
+    existing folder and terms follow; else LOCATION is the wiki root."""
+    if len(words) > 1 and Path(words[0]).is_dir():
+        return Path(words[0]), list(words[1:])
+    root = find_root(Path.cwd(), root_flag)
+    if root is None:
+        raise SearchError(
+            "no LOCATION folder and no wiki root: pass a folder first, "
+            "--root, or add a .markdown_linker"
+        )
+    return root, list(words)
+
+
 def _run_search(args: argparse.Namespace) -> int:
     chosen = [f for f in FIELDS if getattr(args, f)]
     fields = FIELDS if args.all else chosen or DEFAULT_FIELDS
-    root = find_root(args.location, args.root) or args.location.resolve()
+    location, terms = _location(args.words, args.root)
+    root = find_root(location, args.root) or location.resolve()
     needs_db = bool(DB_FIELDS & set(fields))
-    db_path = find_db(args.location, args.db) if needs_db else None
-    hits = search(args.location, root, args.terms, fields, db_path)
+    db_path = find_db(location, args.db) if needs_db else None
+    hits = search(location, root, terms, fields, db_path)
     if args.json:
         print(json.dumps([{"title": h.title, "path": h.path} for h in hits]))
     for hit in [] if args.json else hits:

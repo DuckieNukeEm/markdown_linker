@@ -217,3 +217,9 @@ def test_ignore_type_check_was_replaced(place: str) -> None:
     given = {"IGNORE_TYPE_CHECK": True}
     with pytest.raises(SettingsError, match="replaced by TYPE_CHECK"):
         resolve({}, given if place == "dotfile" else {}, given)
+
+
+def test_templates_dir_must_be_a_path() -> None:
+    assert resolve({}, {}, {})["TEMPLATES_DIR"] is None
+    with pytest.raises(SettingsError, match="TEMPLATES_DIR"):
+        resolve({}, {"TEMPLATES_DIR": ["a"]}, {})

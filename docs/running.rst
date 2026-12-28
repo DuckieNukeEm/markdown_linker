@@ -296,6 +296,8 @@ Code  Meaning
       removed flag.
 3     Pages have no type and there's no terminal to ask (nothing was
       changed). See :doc:`types`.
+4     ``report --fail-on``: a chosen check found something. See
+      :doc:`maintenance`.
 ====  =======================================================================
 
 Python

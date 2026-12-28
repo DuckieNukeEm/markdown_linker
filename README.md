@@ -12,8 +12,11 @@ then open `docs/_build/html/index.html`.
 
 A second command, `mdpage`, starts new pages from a template and opens them in
 `$EDITOR` (`mdpage new`; `-N` to not open),
-finds pages (`mdpage search`) and prints links to them (`mdpage link`). See
-`docs/mdpage.rst`.
+finds pages (`mdpage search [FOLDER] TERM...`, the whole wiki by default) and
+prints links to them (`mdpage link`). `--type` defaults to `DEFAULT_TYPE`, and
+`TEMPLATES_DIR` in `.markdown_linker` holds your own templates (`<type>.md`,
+`default.md`) with `{header}`, `{title}`, `{tags}`, `{type}`, `{date}` and
+`{citation}` filled in. See `docs/mdpage.rst`.
 
 Maintenance: `markdown_linker report` lists broken links, unlinked pages, case-twin
 tags and untyped pages; `markdown_linker move OLD NEW` moves a page and rewrites
@@ -96,7 +99,7 @@ existing `.markdown_linker` or hook.
 | `markdown_linker config get KEY` | Print the value a run would use. |
 | `markdown_linker config show` | Print every setting and where it came from. |
 | `markdown_linker snippet` | Print the mind map viewer to paste into Wiki.js Head HTML. Needs no database. |
-| `markdown_linker report` | Broken links, unlinked pages, case-twin tags, untyped pages. |
+| `markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]` | Broken links, unlinked pages, case-twin tags, untyped pages. `--json` for scripts; `--fail-on broken,orphans,case-tags,untyped` exits 4 when a chosen check finds something (for CI); `--refresh` runs first. |
 | `markdown_linker move OLD NEW` | Move a page and rewrite every link to it. |
 
 Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`snippet`), `--MINDMAP_PAGE_LOC` (`--mindmap-page-loc`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
@@ -129,7 +132,8 @@ COMMANDS
   markdown_linker config unset KEY ... [--in-db]
   markdown_linker config show            every setting and where it's from
   markdown_linker snippet                mind map viewer for Wiki.js Head HTML
-  markdown_linker report [--db DB]       broken links, unlinked pages,
+  markdown_linker report [--json] [--fail-on CHECK ...] [--refresh]
+                                         broken links, unlinked pages,
                                          case-twin tags, untyped pages
   markdown_linker move OLD NEW [--dry-run]
                                          move a page, rewrite links to it
@@ -153,6 +157,7 @@ WHERE SETTINGS COME FROM  (first match wins)
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
   DEFAULT_TYPE: note                     optional: type for untyped pages
   TYPE_CHECK: false                      optional: true asks for a type
+  TEMPLATES_DIR: templates               optional: mdpage new's own templates
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -199,6 +204,7 @@ EXIT CODES
   0 ok   1 settings error, or unstaged edits (hook)
   2 duplicate page ids, or a bad or removed flag
   3 pages have no type and no terminal to ask (or you quit the prompt)
+  4 report --fail-on: a chosen check found something
 ```
 
 A commit that only deletes pages makes the hook run a full pass, so the

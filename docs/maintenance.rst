@@ -8,15 +8,16 @@ database the same way a normal run does. The code is in
 markdown_linker report
 ----------------------
 
-List what needs fixing. It reads the database only and never changes it.
+List what needs fixing. It reads the database only and never changes it,
+unless ``--refresh`` runs first.
 
 .. code-block:: text
 
    $ markdown_linker report
-   Broken links: 29
+   Broken links: 13
      /SlipBox/...md -> /SlipBox/missing.md
      ...
-   Pages with no links in or out: 62
+   Pages with no links in or out: 59
      ...
    Tags that differ only by case: 16
      accuracy: Accuracy, accuracy
@@ -25,11 +26,22 @@ List what needs fixing. It reads the database only and never changes it.
    Untyped pages: 183
      ...
 
+For scripts and CI, ``--json`` prints the same lists keyed by check, and
+``--fail-on`` turns chosen checks into a failing exit code:
+
+.. code-block:: text
+
+   $ markdown_linker report --json --fail-on broken
+   {"broken": ["/SlipBox/...md -> /SlipBox/missing.md", ...], "orphans": [...], "case_tags": [...], "untyped": [...]}
+   ERROR markdown_linker.main: report --fail-on: broken found something
+   $ echo $?
+   4
+
 Every option:
 
 .. code-block:: bash
 
-   markdown_linker report --db .git/backlinks.db
+   markdown_linker report --db .git/backlinks.db --json --fail-on broken,case-tags --refresh
 
 .. list-table::
    :header-rows: 1
@@ -44,6 +56,26 @@ Every option:
      - ``SQLITE_DB_PATH`` from ``.markdown_linker``
      - The database to read. If it doesn't exist, that's an error (exit 1,
        "run markdown_linker first"), and nothing is created.
+   * - ``--json``
+     - flag
+     - off
+     - Print one JSON object instead of the text:
+       ``{"broken": [...], "orphans": [...], "case_tags": [...],
+       "untyped": [...]}``. Each list holds the same strings as the text
+       report.
+   * - ``--fail-on``
+     - one or more of ``broken``, ``orphans``, ``case-tags``, ``untyped``
+       (space- or comma-separated; may repeat)
+     - none
+     - Exit 4 if any chosen check lists anything. The report still prints,
+       and an ERROR line on stderr names the checks. An unknown name is a
+       usage error (exit 2).
+   * - ``--refresh``
+     - flag
+     - off
+     - Run first: a normal ``markdown_linker`` run with your settings (and
+       ``--db``), quiet. If that run fails, its exit code is returned and
+       no report prints.
    * - ``-h``, ``--help``
      - flag
      -
@@ -62,13 +94,16 @@ Tags that differ only by case
 Untyped pages
    Pages with no ``type:``. See :doc:`types`.
 
-Exit codes: 0 (the report printed, even if it lists problems), 1 (no
-database path, or the database doesn't exist).
+Exit codes: 0 (the report printed, even if it lists problems, without
+``--fail-on``), 1 (no database path, or the database doesn't exist), 2 (a
+bad ``--fail-on`` name), 4 (a ``--fail-on`` check found something). With
+``--refresh``, a failed run's code (1, 2 or 3).
 
 The generated mind map page is left out of all four. The results are only as
 fresh as the last ``markdown_linker`` run. Python entry points:
-``markdown_linker.report.report(db_path)`` returns ``[(title, [items])]``, and
-``render()`` formats it.
+``markdown_linker.report.report(db_path)`` returns ``[(key, title,
+[items])]``; ``render()`` formats it as text, ``as_json()`` as JSON, and
+``failing(sections, keys)`` lists the keys that found something.
 
 markdown_linker move
 --------------------

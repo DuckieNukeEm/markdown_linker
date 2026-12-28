@@ -71,10 +71,11 @@ Every option:
        the same.
    * - ``--type``
      - string, one of the page types
-     - empty
-     - ``type:``. Case-insensitive. Allowed: the default types plus any
-       ``PAGE_TYPES`` in the nearest ``.markdown_linker``. Also picks the body
-       template.
+     - ``DEFAULT_TYPE``, else empty
+     - ``type:``. Case-insensitive. Allowed: ``PAGE_TYPES`` plus
+       ``EXTRA_PAGE_TYPES``, read the way a run reads them
+       (``.markdown_linker``, then the database's ``config`` table). Also
+       picks the body template.
    * - ``--citation``
      - letters only
      - ``AMA``
@@ -131,28 +132,76 @@ The page that call writes:
 
 Every page gets the same front matter; only ``type:`` differs. ``date`` and
 ``dateCreated`` are the current UTC time, and ``id`` is a random
-``uuid4().hex``. The body comes from ``src/mdpage/templates/``:
+``uuid4().hex``.
 
-* ``quote.md`` for ``quote``
-* ``recipe.md`` for ``recipe``
-* ``default.md`` (the heading only) for anything else
+Body templates
+~~~~~~~~~~~~~~
 
-Templates are plain text with two placeholders, ``{header}`` and
-``{citation}``; edit them to change new pages.
+The body is the first of these that exists (``<type>`` is the page's type,
+or ``default`` when it has none):
+
+1. ``TEMPLATES_DIR/<type>.md``, your own
+   (:ref:`TEMPLATES_DIR <cfg-templates-dir>`)
+2. the packaged ``<type>.md``: ``quote.md`` and ``recipe.md`` exist
+3. ``TEMPLATES_DIR/default.md``
+4. the packaged ``default.md``: the heading only
+
+``TEMPLATES_DIR`` is a folder, relative to ``.markdown_linker``. If it's set
+but isn't a folder, ``new`` stops with an error and writes nothing.
+
+.. code-block:: text
+
+   $ cat .markdown_linker
+   SQLITE_DB_PATH: .git/markdown_linker.db
+   TEMPLATES_DIR: tpl
+   DEFAULT_TYPE: idea
+   $ cat tpl/idea.md
+   {header}
+
+   Tags: {tags} | Type: {type} | Made: {date} | {nope}
+   $ mdpage new SlipBox --title "Test Page" --tags a b -N
+   SlipBox/test_page.md
+
+The body of ``SlipBox/test_page.md`` (its ``type:`` is ``idea``, from
+``DEFAULT_TYPE``):
+
+.. code-block:: markdown
+
+   # Test Page
+
+   Tags: a, b | Type: idea | Made: 2026-12-28 | {nope}
+
+Placeholders, filled in every template:
+
+===============  ============================================================
+Placeholder      Becomes
+===============  ============================================================
+``{header}``     ``# <title>``, or ``# Header`` with no ``--title``
+``{title}``      the title, or nothing
+``{tags}``       ``a, b``, or nothing
+``{type}``       the type, or nothing
+``{date}``       today (UTC), ``YYYY-MM-DD``
+``{citation}``   the ``--citation`` style, uppercased (``AMA`` by default)
+===============  ============================================================
+
+Anything else in braces, like ``{nope}``, is left as written.
 
 All checks run before anything is written, so an error never leaves a
-half-made file. Python entry point:
-``mdpage.new.new_page(location, title, tags, page_type, citation, lock,
-backlink, force) -> Path``.
+half-made file. Bad settings (a bad value or an unknown key in
+``.markdown_linker`` or the database) are an error too. Python entry
+point: ``mdpage.new.new_page(location, title, tags, page_type, citation,
+lock, backlink, force) -> Path``.
 
 mdpage search
 -------------
 
-Print a link for every page under a folder that matches all the terms.
+Print a link for every page under a folder (by default the whole wiki) that
+matches all the terms.
 
 .. code-block:: bash
 
-   mdpage search Wiki luck skill
+   mdpage search luck skill            # the whole wiki (ROOT_DIR)
+   mdpage search Wiki/SlipBox luck     # only under Wiki/SlipBox
 
 Every option:
 
@@ -170,9 +219,12 @@ Every option:
      - Default
      - Meaning
    * - ``LOCATION``
-     - path (required)
-     -
+     - path (optional)
+     - ``--root``, else ``ROOT_DIR``
      - Folder to search, recursively. Hidden folders (``.git``) are skipped.
+       The first word is ``LOCATION`` only if it's an existing folder *and*
+       more words follow; otherwise every word is a term. With no
+       ``LOCATION`` and no wiki root, it's an error.
    * - ``TERM``
      - one or more strings (required)
      -

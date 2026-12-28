@@ -84,13 +84,13 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
    ERROR markdown_linker.main: TAG_CASE must be one of keep, lower, upper, proper
 
    $ markdown_linker config set PAGE_TYPE=note
-   ERROR markdown_linker.main: config set: unknown key 'PAGE_TYPE'; did you mean PAGE_TYPES? Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, SQLITE_DB_PATH, TAG_CASE, TYPE_CHECK
+   ERROR markdown_linker.main: config set: unknown key 'PAGE_TYPE'; did you mean PAGE_TYPES? Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, SQLITE_DB_PATH, TAG_CASE, TEMPLATES_DIR, TYPE_CHECK
 
    $ markdown_linker config unset TAG_CASE
    INFO markdown_linker.settings: deleted TAG_CASE
 
 ``config show`` on a ``.markdown_linker`` with every key except
-``DEFAULT_TYPE``, and ``TAG_CASE`` stored in the database:
+``DEFAULT_TYPE`` and ``TAG_CASE``, with ``TAG_CASE`` stored in the database:
 
 .. code-block:: text
 
@@ -105,6 +105,7 @@ None of them runs a pass. ``--db PATH`` picks the database, as in a run.
    DEFAULT_TYPE = null  (from default)
    EXTRA_PAGE_TYPES = ["essay"]  (from .markdown_linker)
    TYPE_CHECK = false  (from .markdown_linker)
+   TEMPLATES_DIR = "/srv/templates"  (from .markdown_linker)
 
 ``PAGE_TYPES`` is shown with ``EXTRA_PAGE_TYPES`` added, as a run uses it.
 
@@ -390,6 +391,31 @@ empty value turns it off. See :doc:`mind_map`.
    # flag
    markdown_linker --mindmap-page-loc maps/mind-map.md
 
+.. _cfg-templates-dir:
+
+TEMPLATES_DIR
+~~~~~~~~~~~~~
+
+======================  ======================================================
+Type                    folder path
+Default                 none (only the packaged templates)
+Flag                    none
+Database                yes (relative to the current folder there)
+======================  ======================================================
+
+Your own body templates for ``mdpage new``: ``<type>.md`` for one type,
+``default.md`` for the rest. In ``.markdown_linker`` it's relative to the
+file's folder. ``mdpage new`` stops with an error if it's set and isn't a
+folder; a run never reads it. Templates and placeholders: :doc:`mdpage`.
+
+.. code-block:: bash
+
+   # .markdown_linker
+   TEMPLATES_DIR: templates
+
+   # same, written by the tool
+   markdown_linker config set TEMPLATES_DIR=templates
+
 Everything at once
 ------------------
 
@@ -401,10 +427,10 @@ parsed as YAML, and each key is logged:
    $ markdown_linker config set SQLITE_DB_PATH=wiki.db ROOT_DIR=w "BACKLINK_FILE_TYPES=[.md]" \
          CHANGE_ONLY=false TAG_CASE=lower "PAGE_TYPES=[note, quote, book]" \
          "EXTRA_PAGE_TYPES=[essay]" DEFAULT_TYPE=note TYPE_CHECK=false \
-         MINDMAP_PAGE_LOC=Mind_Map.md
+         MINDMAP_PAGE_LOC=Mind_Map.md TEMPLATES_DIR=templates
    INFO markdown_linker.settings: stored SQLITE_DB_PATH = 'wiki.db' in /srv/.markdown_linker
    ...
-   INFO markdown_linker.settings: stored MINDMAP_PAGE_LOC = 'Mind_Map.md' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored TEMPLATES_DIR = 'templates' in /srv/.markdown_linker
 
 The file it writes:
 
@@ -425,6 +451,7 @@ The file it writes:
    DEFAULT_TYPE: note
    TYPE_CHECK: false
    MINDMAP_PAGE_LOC: Mind_Map.md
+   TEMPLATES_DIR: templates
 
 Every run flag, with its type and default, is in :doc:`running`. Exit
 codes are listed there too.
@@ -438,7 +465,7 @@ command that reads settings (exit code 1):
 .. code-block:: text
 
    $ markdown_linker -q
-   ERROR markdown_linker.main: database config table: unknown key 'SOM_VAR'. Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, TAG_CASE, TYPE_CHECK; remove it: markdown_linker config unset --in-db SOM_VAR
+   ERROR markdown_linker.main: database config table: unknown key 'SOM_VAR'. Valid keys: BACKLINK_FILE_TYPES, CHANGE_ONLY, DEFAULT_TYPE, EXTRA_PAGE_TYPES, MINDMAP_PAGE_LOC, PAGE_TYPES, ROOT_DIR, TAG_CASE, TEMPLATES_DIR, TYPE_CHECK; remove it: markdown_linker config unset --in-db SOM_VAR
 
    $ markdown_linker -q        # .markdown_linker still has IGNORE_TYPE_CHECK
    ERROR markdown_linker.main: .markdown_linker: IGNORE_TYPE_CHECK was replaced by TYPE_CHECK (default false; TYPE_CHECK: true asks for or requires a type)

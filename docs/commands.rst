@@ -192,12 +192,20 @@ Details: :doc:`mind_map`.
 report
 ~~~~~~
 
-List what needs fixing. Reads the database only.
+List what needs fixing. Reads the database only, unless ``--refresh``
+runs first. ``--fail-on`` exits 4 when a chosen check finds something (for
+CI).
 
 .. code-block:: bash
 
    markdown_linker report
-   markdown_linker report --db .git/backlinks.db
+   markdown_linker report --json --fail-on broken
+
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker report --db .git/backlinks.db --json --fail-on broken,case-tags --refresh
 
 Full table and sample output: :doc:`maintenance`.
 
@@ -261,7 +269,8 @@ mdpage new
 ~~~~~~~~~~
 
 Write a new page from a template, print its path, open it in
-``$VISUAL`` / ``$EDITOR``.
+``$VISUAL`` / ``$EDITOR``. ``--type`` defaults to ``DEFAULT_TYPE``; your
+own templates go in ``TEMPLATES_DIR``.
 
 .. code-block:: bash
 
@@ -284,12 +293,14 @@ Full table: :doc:`mdpage`.
 mdpage search
 ~~~~~~~~~~~~~
 
-Print a link for every page under ``LOCATION`` that matches all the terms.
-Default: titles and tags, from the database.
+Print a link for every page under ``LOCATION`` (default: the wiki root)
+that matches all the terms. Default fields: titles and tags, from the
+database.
 
 .. code-block:: bash
 
-   mdpage search Wiki luck skill
+   mdpage search luck skill
+   mdpage search Wiki/SlipBox luck
 
 Every option (``--json`` and ``--paths`` exclude each other):
 
