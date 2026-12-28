@@ -1,14 +1,16 @@
 Running markdown_linker
 =======================
 
-``markdown_linker`` (no subcommand) is the main command. It reads pages,
+``markdown_linker`` (no subcommand, or ``markdown_linker run``) is the main
+command; the two are the same. It reads pages,
 records their links in the database, and writes a ``# Backlinks`` section
 into every page that something links to. The code is ``run()`` in
 ``src/markdown_linker/main.py``; the flags are parsed by ``main.cli``.
 
-The other commands are on their own pages: ``report`` and ``move`` in
-:doc:`maintenance`, the hook in :doc:`git_hook`, and ``mdpage`` in
-:doc:`mdpage`.
+The other commands are on their own pages: ``config`` in
+:doc:`configuration`, ``snippet`` in :doc:`mind_map`, ``report`` and
+``move`` in :doc:`maintenance`, the hook in :doc:`git_hook`, and ``mdpage``
+in :doc:`mdpage`. :doc:`commands` lists them all.
 
 Example
 -------
@@ -81,9 +83,9 @@ Every run flag in one call. ``--dry-run`` keeps it from writing anything;
      ...
 
 ``--validate-database`` was left out of that call because it reads every
-page, which overrides both ``FILES`` and ``--change-only``. The flags that
-store settings and then exit (``--config``, ``--del-config``) and
-``--wikijs-snippet`` are shown further down.
+page, which overrides both ``FILES`` and ``--change-only``.
+``--type-check`` was left out because the example sets ``--default-type``,
+which types every page without asking anyway.
 
 .. list-table::
    :header-rows: 1
@@ -94,11 +96,12 @@ store settings and then exit (``--config``, ``--del-config``) and
      - Default
      - Meaning
    * - ``FILES``
-     - zero or more wiki paths
+     - zero or more file paths or wiki paths
      - every page
-     - The pages to read, measured from ``ROOT_DIR``: ``/notes/a.md``. *Not*
-       relative to the current folder. Pages that need a new backlink are
-       read too.
+     - The pages to read. A path that exists from the current folder, under
+       ``ROOT_DIR``, is a file path (``wiki/notes/a.md``); anything else is
+       a wiki path, measured from ``ROOT_DIR`` (``/notes/a.md``). Pages that
+       need a new backlink are read too.
    * - ``--root``
      - path
      - ``ROOT_DIR``
@@ -115,10 +118,11 @@ store settings and then exit (``--config``, ``--del-config``) and
      - Read every page and forget pages no longer on disk. Use it for the
        first run and after changes made outside the hook.
    * - ``--deleted``
-     - one or more wiki paths
+     - one or more file paths or wiki paths
      - none
      - Pages deleted or moved away (old paths). Their links, and the
-       backlinks they gave other pages, are removed.
+       backlinks they gave other pages, are removed. A path whose folder
+       still exists under ``ROOT_DIR`` counts as a file path.
    * - ``--types``
      - one or more suffixes
      - ``.md``
@@ -134,38 +138,25 @@ store settings and then exit (``--config``, ``--del-config``) and
      - ``keep`` / ``lower`` / ``upper`` / ``proper``
      - ``keep``
      - Recase tags. See :ref:`TAG_CASE <cfg-tag-case>`.
-   * - ``--mindmap-page-loc``, ``--MINDMAP_PAGE_LOC``
+   * - ``--mindmap-page-loc``
      - ``.md`` path from ``ROOT_DIR``
      - none
      - Write the mind map page there. See :doc:`mind_map`.
    * - ``--default-type``
      - string, one of ``PAGE_TYPES``
      - none
-     - Give untyped pages this type without asking. Not with
-       ``--ignore-type-check``. See :doc:`types`.
-   * - ``--ignore-type-check`` / ``--no-ignore-type-check``
+     - Give untyped pages this type without asking. See :doc:`types`.
+   * - ``--type-check`` / ``--no-type-check``
      - flag
-     - not given
-     - Leave untyped pages alone, or turn that off for this run. Not with
-       ``--default-type``. See :doc:`types`.
+     - not given (``TYPE_CHECK``, ``false``)
+     - Ask for a type on untyped pages (stop with exit 3 if there's no
+       terminal), or turn that off for this run. See
+       :ref:`TYPE_CHECK <cfg-type-check>`.
    * - ``--dry-run``
      - flag
      - off
      - Write nothing (no pages, no database, not even a new database
        file); print what would change. See :doc:`dry_run`.
-   * - ``--wikijs-snippet``
-     - flag
-     - off
-     - Print the mind map viewer for Wiki.js, then exit. Needs no database.
-   * - ``--config``
-     - one or more ``KEY=VALUE``
-     - none
-     - Store settings in the database, then exit. See
-       :doc:`configuration`.
-   * - ``--del-config``
-     - one or more keys
-     - none
-     - Delete stored settings, then exit.
    * - ``-q``, ``--quiet``
      - flag
      - off
@@ -246,23 +237,48 @@ Logs go to stderr. The dry-run report goes to stdout.
 Storing settings
 ----------------
 
-``--config`` and ``--del-config`` change the ``config`` table and exit
-without a run. Each value is checked first; a bad one stores nothing.
+``markdown_linker config`` reads and changes settings without a run: ``set``
+and ``unset`` write ``.markdown_linker`` (or, with ``--in-db``, the
+database's ``config`` table), ``get`` and ``show`` print them. Each value is
+checked first; a bad one, or an unknown key, writes nothing.
 
 .. code-block:: text
 
-   $ markdown_linker --config TAG_CASE=lower DEFAULT_TYPE=note
-   INFO markdown_linker.settings: stored TAG_CASE = 'lower'
-   INFO markdown_linker.settings: stored DEFAULT_TYPE = 'note'
+   $ markdown_linker config set TAG_CASE=lower DEFAULT_TYPE=note
+   INFO markdown_linker.settings: stored TAG_CASE = 'lower' in /srv/.markdown_linker
+   INFO markdown_linker.settings: stored DEFAULT_TYPE = 'note' in /srv/.markdown_linker
 
-   $ markdown_linker --config TAG_CASE=shouty
+   $ markdown_linker config set TAG_CASE=shouty
    ERROR markdown_linker.main: TAG_CASE must be one of keep, lower, upper, proper
 
-   $ markdown_linker --del-config TAG_CASE DEFAULT_TYPE
+   $ markdown_linker config unset TAG_CASE DEFAULT_TYPE
    INFO markdown_linker.settings: deleted TAG_CASE
    INFO markdown_linker.settings: deleted DEFAULT_TYPE
 
-Every key and its type are in :doc:`configuration`.
+Every key, its type, and the full set of ``config`` commands are in
+:doc:`configuration`.
+
+Removed flags
+-------------
+
+These flags were replaced by subcommands or new flags. Using one exits with
+code 2 and names its replacement; nothing is read or written.
+
+==========================  ================================================
+Removed                     Use
+==========================  ================================================
+``--config K=V``            ``markdown_linker config set --in-db K=V``
+``--del-config K``          ``markdown_linker config unset --in-db K``
+``--wikijs-snippet``        ``markdown_linker snippet``
+``--MINDMAP_PAGE_LOC``      ``--mindmap-page-loc``
+``--ignore-type-check``     ``--no-type-check`` (or nothing: it's the default)
+``--no-ignore-type-check``  ``--type-check``
+==========================  ================================================
+
+.. code-block:: text
+
+   $ markdown_linker --config TAG_CASE=lower
+   ERROR markdown_linker.main: --config was removed: use markdown_linker config set --in-db KEY=VALUE
 
 .. _exit-codes:
 
@@ -272,10 +288,11 @@ Exit codes
 ====  =======================================================================
 Code  Meaning
 ====  =======================================================================
-0     Done (also for ``--config``, ``--del-config``, ``--wikijs-snippet``).
-1     Settings error: no database path, a bad value, a reserved key, or an
-      old ``.backlinks`` file that needs renaming.
-2     Two pages share an ``id`` (nothing was changed), or bad arguments.
+0     Done (also for ``config`` and ``snippet``).
+1     Settings error: no database path, a bad value, an unknown or reserved
+      key, or an old ``.backlinks`` file that needs renaming.
+2     Two pages share an ``id`` (nothing was changed), bad arguments, or a
+      removed flag.
 3     Pages have no type and there's no terminal to ask (nothing was
       changed). See :doc:`types`.
 ====  =======================================================================
@@ -298,21 +315,22 @@ Python
 * ``RunOptions`` is a frozen dataclass with one field per run flag:
   ``markdown_list``, ``validate_database``, ``deleted_list``,
   ``backlink_file_types``, ``dry_run``, ``change_only``, ``tag_case``,
-  ``page_types``, ``mindmap_page_loc``, ``default_type``,
-  ``ignore_type_check``.
+  ``page_types``, ``mindmap_page_loc``, ``default_type``, ``type_check``.
+  ``markdown_list`` and ``deleted_list`` take wiki paths, or absolute
+  file paths under the root.
 * ``main.options_from(settings, **flags)`` builds one from resolved
   settings (``settings.load_settings``), then applies ``flags``.
 * ``run`` raises ``DuplicateIdError`` (exit 2) and ``MissingTypeError``
   (exit 3) before changing anything.
-* Called from Python, ``run`` never prompts. Untyped pages raise
-  ``MissingTypeError`` unless you set ``default_type`` or
-  ``ignore_type_check``, or pass ``ask=`` (a function that returns a type
-  or None per page).
+* Called from Python, ``run`` never prompts. With ``type_check=True`` and
+  no ``default_type``, untyped pages raise ``MissingTypeError`` unless you
+  pass ``ask=`` (a function that returns a type or None per page).
 
 Generated reference
 -------------------
 
-``markdown_linker --help``, generated from the code on every docs build:
+``markdown_linker --help`` (same as ``markdown_linker run --help``),
+generated from the code on every docs build:
 
 .. literalinclude:: _generated/help.txt
    :language: text

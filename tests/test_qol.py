@@ -50,26 +50,35 @@ def db_config(wiki: Path) -> dict:
 def test_config_refuses_bad_value(
     wiki: Path, caplog: pytest.LogCaptureFixture, item: str, key: str
 ) -> None:
-    assert cli(["--config", item]) == 1
+    assert cli(["config", "set", "--in-db", item]) == 1
     assert key in caplog.text
     assert key not in db_config(wiki)
 
 
 def test_config_checks_default_type_against_page_types(wiki: Path) -> None:
-    assert cli(["--config", "DEFAULT_TYPE=essay"]) == 1
+    assert cli(["config", "set", "--in-db", "DEFAULT_TYPE=essay"]) == 1
     assert (
-        cli(["--config", "PAGE_TYPES=[note, essay]", "DEFAULT_TYPE=essay"]) == 0
+        cli(
+            [
+                "config",
+                "set",
+                "--in-db",
+                "PAGE_TYPES=[note, essay]",
+                "DEFAULT_TYPE=essay",
+            ]
+        )
+        == 0
     )
     assert db_config(wiki)["DEFAULT_TYPE"] == "essay"
 
 
 def test_config_still_stores_good_values(wiki: Path) -> None:
-    assert cli(["--config", "TAG_CASE=lower"]) == 0
+    assert cli(["config", "set", "--in-db", "TAG_CASE=lower"]) == 0
     assert db_config(wiki)["TAG_CASE"] == "lower"
 
 
 # ---------------------------------------------------------------------------
-# 2. --no-change-only / --no-ignore-type-check beat .markdown_linker
+# 2. --no-change-only / --no-type-check beat .markdown_linker
 # ---------------------------------------------------------------------------
 
 
@@ -85,11 +94,11 @@ def test_no_change_only_overrides_dotfile(wiki: Path) -> None:
     assert db_config(wiki)["LAST_RUN"]["CHANGE_ONLY"] is False
 
 
-def test_no_ignore_type_check_overrides_dotfile(wiki: Path) -> None:
-    set_dotfile(wiki, "IGNORE_TYPE_CHECK: true\n")
-    assert cli(["-q"]) == 0  # untyped pages ignored, as configured
-    # pytest's stdin is not a terminal: with the check back on, the run stops
-    assert cli(["--no-ignore-type-check", "-q"]) == 3
+def test_no_type_check_overrides_dotfile(wiki: Path) -> None:
+    set_dotfile(wiki, "TYPE_CHECK: true\n")
+    # pytest's stdin is not a terminal: with the check on, the run stops
+    assert cli(["-q"]) == 3
+    assert cli(["--no-type-check", "-q"]) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -114,7 +123,7 @@ def test_skipped_page_warned_once_and_summarised(
     run(
         str(wiki),
         str(wiki.parent / "wiki.db"),
-        RunOptions(ignore_type_check=True),
+        RunOptions(),
     )
     assert caplog.text.count("invalid front matter") == 1
     warnings = [
@@ -158,10 +167,10 @@ def test_dry_run_does_not_touch_existing_db(
     wiki: Path, capsys: pytest.CaptureFixture
 ) -> None:
     db = wiki.parent / "wiki.db"
-    assert cli(["--ignore-type-check", "-q"]) == 0
+    assert cli(["-q"]) == 0
     before = fingerprint(db)
     (wiki / "c.md").write_text(page("c", "Gamma", "[A](/a.md)\n"))
-    assert cli(["--dry-run", "--ignore-type-check", "-q"]) == 0
+    assert cli(["--dry-run", "-q"]) == 0
     assert "+ backlink  [Gamma](/c.md)" in capsys.readouterr().out
     assert fingerprint(db) == before
 
@@ -169,7 +178,7 @@ def test_dry_run_does_not_touch_existing_db(
 def test_dry_run_does_not_create_db(
     wiki: Path, capsys: pytest.CaptureFixture
 ) -> None:
-    assert cli(["--dry-run", "--ignore-type-check", "-q"]) == 0
+    assert cli(["--dry-run", "-q"]) == 0
     assert "+ backlink  [Alpha](/a.md)" in capsys.readouterr().out
     assert not (wiki.parent / "wiki.db").exists()
 
@@ -208,7 +217,7 @@ def messy(wiki: Path) -> Path:
     run(
         str(wiki),
         str(wiki.parent / "wiki.db"),
-        RunOptions(ignore_type_check=True),
+        RunOptions(),
     )
     return wiki
 
@@ -271,7 +280,7 @@ def linked(wiki: Path) -> Path:
     run(
         str(wiki),
         str(wiki.parent / "wiki.db"),
-        RunOptions(ignore_type_check=True),
+        RunOptions(),
     )
     return wiki
 

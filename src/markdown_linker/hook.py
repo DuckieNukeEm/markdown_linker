@@ -12,16 +12,11 @@ from pathlib import Path
 from typing import Optional
 
 from markdown_linker.book import DuplicateIdError
-from markdown_linker.main import RunOptions, run, setup_logging
+from markdown_linker.main import options_from, run, setup_logging
 from markdown_linker.page_type import MissingTypeError
 from markdown_linker.settings import (
-    DEFAULT_TYPE_KEY,
     HELP_TEXT,
-    IGNORE_TYPE_CHECK_KEY,
-    MINDMAP_KEY,
-    PAGE_TYPES_KEY,
     ROOT_KEY,
-    TAG_CASE_KEY,
     TYPES_KEY,
     SettingsError,
     load_settings,
@@ -113,15 +108,11 @@ def _hook() -> int:
     pages, gone = _pages(changed, root, types), _pages(deleted, root, types)
     if not pages and not gone:
         return 0
-    options = RunOptions(
+    options = options_from(
+        settings,
         markdown_list=tuple(pages),
         deleted_list=tuple(gone),
-        backlink_file_types=tuple(types),
-        tag_case=settings[TAG_CASE_KEY],
-        page_types=tuple(settings[PAGE_TYPES_KEY]),
-        mindmap_page_loc=settings[MINDMAP_KEY],
-        default_type=settings[DEFAULT_TYPE_KEY],
-        ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
+        change_only=False,  # the staged files decide
     )
     would = run(str(root), db_path, dataclasses.replace(options, dry_run=True))
     targets = {Path(format_abs_path(p, root)) for p in would}

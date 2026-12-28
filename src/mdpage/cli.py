@@ -91,7 +91,9 @@ def _parser() -> argparse.ArgumentParser:
     _new_parser(sub)
     _search_parser(sub)
     link = sub.add_parser("link", help="print a markdown link to a page")
-    link.add_argument("md_file", type=Path)
+    link.add_argument(
+        "md_file", type=Path, help="the page: a file path or a wiki path"
+    )
     link.add_argument("--root", help="wiki root ('/' in links)")
     return parser
 

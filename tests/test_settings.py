@@ -102,19 +102,28 @@ def test_parse_assignments_rejects_bad_items(item: str) -> None:
 
 def test_resolve_precedence() -> None:
     merged = resolve(
-        cli={"A": "cli", "B": None},
-        dotfile={"A": "dot", "B": "dot", "C": "dot"},
-        db_config={"A": "db", "B": "db", "C": "db", "D": "db"},
+        cli={"ROOT_DIR": "cli", "TAG_CASE": None},
+        dotfile={
+            "ROOT_DIR": "dot",
+            "TAG_CASE": "upper",
+            "DEFAULT_TYPE": "note",
+        },
+        db_config={
+            "ROOT_DIR": "db",
+            "TAG_CASE": "lower",
+            "DEFAULT_TYPE": "idea",
+            "CHANGE_ONLY": True,
+        },
     )
-    assert {k: merged[k] for k in "ABCD"} == {
-        "A": "cli",
-        "B": "dot",
-        "C": "dot",
-        "D": "db",
+    keys = ("ROOT_DIR", "TAG_CASE", "DEFAULT_TYPE", "CHANGE_ONLY")
+    assert {k: merged[k] for k in keys} == {
+        "ROOT_DIR": "cli",
+        "TAG_CASE": "upper",
+        "DEFAULT_TYPE": "note",
+        "CHANGE_ONLY": True,
     }
 
 
-@pytest.mark.type_check_on
 def test_resolve_falls_back_to_defaults() -> None:
     assert resolve({}, {}, {}) == DEFAULTS
 
@@ -184,11 +193,10 @@ def test_mind_map_page_rejects_non_markdown(value) -> None:
         resolve({}, {}, {"MINDMAP_PAGE_LOC": value})
 
 
-@pytest.mark.type_check_on
 def test_type_check_settings_default_off() -> None:
     merged = resolve({}, {}, {})
     assert merged["DEFAULT_TYPE"] is None
-    assert merged["IGNORE_TYPE_CHECK"] is False
+    assert merged["TYPE_CHECK"] is False
 
 
 def test_default_type_is_normalised() -> None:
@@ -204,6 +212,8 @@ def test_default_type_must_be_a_page_type() -> None:
     assert custom["DEFAULT_TYPE"] == "essay"
 
 
-def test_ignore_type_check_must_be_bool() -> None:
-    with pytest.raises(SettingsError, match="IGNORE_TYPE_CHECK"):
-        resolve({}, {"IGNORE_TYPE_CHECK": "yes"}, {})
+@pytest.mark.parametrize("place", ["dotfile", "db"])
+def test_ignore_type_check_was_replaced(place: str) -> None:
+    given = {"IGNORE_TYPE_CHECK": True}
+    with pytest.raises(SettingsError, match="replaced by TYPE_CHECK"):
+        resolve({}, given if place == "dotfile" else {}, given)

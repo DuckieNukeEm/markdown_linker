@@ -36,12 +36,10 @@ class Wiki:
         return (self.root / rel.lstrip("/")).read_text(encoding="utf-8")
 
     def run(self, **kwargs) -> list[str]:
-        kwargs.setdefault("ignore_type_check", True)  # see conftest.py
         return run(str(self.root), str(self.db), RunOptions(**kwargs))
 
     def dry(self, **kwargs) -> str:
         report = DryRunReport()
-        kwargs.setdefault("ignore_type_check", True)
         options = RunOptions(dry_run=True, **kwargs)
         run(str(self.root), str(self.db), options, report=report)
         return render(report)

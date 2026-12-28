@@ -118,9 +118,9 @@ def test_prompt_quit_stops(tmp_path: Path, reply) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_ignore_leaves_pages_alone(tmp_path: Path) -> None:
+def test_check_off_leaves_pages_alone(tmp_path: Path) -> None:
     page = make(tmp_path, "/a.md")
-    assert assign_types([page], TYPES, ignore=True) == []
+    assert assign_types([page], TYPES, check=False) == [page]
     assert page.page_type is None and not page.need_update
 
 
@@ -155,7 +155,7 @@ def test_no_terminal_fails_listing_every_page(tmp_path: Path) -> None:
     )
     assert "\n  /a.md\n  /b.md\n" in message
     assert 'Fix: add "type: <one of note, quote, book>" to each page' in message
-    assert "--default-type TYPE or --ignore-type-check" in message
+    assert "--default-type TYPE or --no-type-check" in message
     assert caught.value.paths == ("/a.md", "/b.md")
     assert all(p.page_type is None for p in pages)
 

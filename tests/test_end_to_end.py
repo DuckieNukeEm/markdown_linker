@@ -43,7 +43,6 @@ class Wiki:
         return ["--root", str(self.root), "--db", str(self.db)]
 
     def run(self, **kwargs) -> list[str]:
-        kwargs.setdefault("ignore_type_check", True)  # see conftest.py
         return run(str(self.root), str(self.db), RunOptions(**kwargs))
 
     def linkage(self) -> set[tuple]:
@@ -411,7 +410,7 @@ def test_run_stores_its_inputs_in_config(wiki: Wiki) -> None:
         ],
         "MINDMAP_PAGE_LOC": None,
         "DEFAULT_TYPE": None,
-        "IGNORE_TYPE_CHECK": True,
+        "TYPE_CHECK": False,
     }
     assert stored == {}
 
@@ -534,7 +533,7 @@ def test_last_update_is_stamped_last(wiki: Wiki) -> None:
 
 
 # ---------------------------------------------------------------------------
-# --config / --del-config / .markdown_linker
+# config set / unset --in-db, and .markdown_linker
 # ---------------------------------------------------------------------------
 
 
@@ -547,35 +546,42 @@ def write_dotfile(wiki: Wiki, extra: str = "") -> None:
     (wiki.root.parent / ".markdown_linker").write_text(text, encoding="utf-8")
 
 
+def in_db(action: str, wiki: Wiki, *items: str) -> int:
+    return cli(["config", action, "--in-db", *db_args(wiki), *items])
+
+
 def test_cli_config_stores_values_without_running(wiki: Wiki) -> None:
     before = wiki.read("/b.md")
-    items = ["SOM_VAR=som_var_value", "N=3", "L=[.md, .html]"]
-    assert cli([*db_args(wiki), "--config", *items]) == 0
+    items = [
+        "ROOT_DIR=x",
+        "CHANGE_ONLY=true",
+        "BACKLINK_FILE_TYPES=[.md, .html]",
+    ]
+    assert in_db("set", wiki, *items) == 0
     assert config(wiki) == {
-        "SOM_VAR": "som_var_value",
-        "N": 3,
-        "L": [".md", ".html"],
+        "ROOT_DIR": "x",
+        "CHANGE_ONLY": True,
+        "BACKLINK_FILE_TYPES": [".md", ".html"],
     }
     assert wiki.read("/b.md") == before
 
 
 def test_cli_del_config_single_and_list(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", "A=1", "B=2", "C=3"])
-    assert cli([*db_args(wiki), "--del-config", "A"]) == 0
-    assert cli([*db_args(wiki), "--del-config", "B", "C", "MISSING"]) == 0
+    in_db("set", wiki, "TAG_CASE=lower", "CHANGE_ONLY=true", "ROOT_DIR=x")
+    assert in_db("unset", wiki, "TAG_CASE") == 0
+    assert in_db("unset", wiki, "CHANGE_ONLY", "ROOT_DIR", "DEFAULT_TYPE") == 0
     assert config(wiki) == {}
 
 
-@pytest.mark.parametrize("flag", ["--config", "--del-config"])
+@pytest.mark.parametrize("action", ["set", "unset"])
 @pytest.mark.parametrize("key", ["SQLITE_DB_PATH", "LAST_UPDATE", "LAST_RUN"])
-def test_cli_rejects_reserved_keys(wiki: Wiki, flag: str, key: str) -> None:
-    item = f"{key}=x" if flag == "--config" else key
-    assert cli([*db_args(wiki), flag, item]) == 1
-    assert config(wiki) == {}
+def test_cli_rejects_reserved_keys(wiki: Wiki, action: str, key: str) -> None:
+    assert in_db(action, wiki, f"{key}=x" if action == "set" else key) == 1
+    assert not wiki.db.exists()
 
 
 def test_cli_rejects_bad_assignment(wiki: Wiki) -> None:
-    assert cli([*db_args(wiki), "--config", "novalue"]) == 1
+    assert cli(["config", "set", "--in-db", *db_args(wiki), "novalue"]) == 1
 
 
 def test_cli_without_database_fails(wiki: Wiki) -> None:
@@ -587,16 +593,16 @@ def test_cli_without_root_fails(wiki: Wiki) -> None:
 
 
 def test_config_root_dir_is_used_by_next_run(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", f"ROOT_DIR={wiki.root}"])
+    cli(["config", "set", "--in-db", *db_args(wiki), f"ROOT_DIR={wiki.root}"])
     assert cli([*db_args(wiki), "-q"]) == 0
     assert wiki.read("/b.md") == BETA_REWRITTEN
 
 
 def test_run_does_not_clobber_user_config(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", "SOM_VAR=x", "ROOT_DIR=/elsewhere"])
+    in_db("set", wiki, "TAG_CASE=upper", "ROOT_DIR=/elsewhere")
     wiki.run()
     stored = config(wiki)
-    assert stored["SOM_VAR"] == "x"
+    assert stored["TAG_CASE"] == "upper"
     assert stored["ROOT_DIR"] == "/elsewhere"
 
 
@@ -614,7 +620,7 @@ def html_wiki(wiki: Wiki) -> None:
 def test_dotfile_beats_config_table(wiki: Wiki) -> None:
     html_wiki(wiki)
     write_dotfile(wiki, "BACKLINK_FILE_TYPES: [.md]\n")
-    cli(["--config", "BACKLINK_FILE_TYPES=[.md, .html]"])
+    cli(["config", "set", "--in-db", "BACKLINK_FILE_TYPES=[.md, .html]"])
     assert cli(["-q"]) == 0
     assert "# Backlinks" not in wiki.read("/p.html")
 
@@ -629,7 +635,7 @@ def test_cli_flag_beats_dotfile(wiki: Wiki) -> None:
 def test_config_table_used_when_dotfile_silent(wiki: Wiki) -> None:
     html_wiki(wiki)
     write_dotfile(wiki)
-    cli(["--config", "BACKLINK_FILE_TYPES=[.md, .html]"])
+    cli(["config", "set", "--in-db", "BACKLINK_FILE_TYPES=[.md, .html]"])
     assert cli(["-q"]) == 0
     assert "- [Alpha](/a.md)" in wiki.read("/p.html")
 
@@ -642,7 +648,7 @@ def test_help_lays_out_how_it_works(capsys: pytest.CaptureFixture) -> None:
         "HOW IT WORKS",
         "WHERE SETTINGS COME FROM",
         ".markdown_linker",
-        "STORING SETTINGS IN THE DB",
+        "COMMANDS",
         "GIT PRE-COMMIT HOOK",
         "EXIT CODES",
     ):
@@ -704,13 +710,16 @@ def test_cli_tag_case_flag(wiki: Wiki) -> None:
 
 
 def test_tag_case_from_config_table(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", "TAG_CASE=upper"])
+    cli(["config", "set", "--in-db", *db_args(wiki), "TAG_CASE=upper"])
     assert cli([*wiki.args, "-q"]) == 0
     assert "tags: T\n" in wiki.read("/a.md")
 
 
 def test_bad_tag_case_in_config_is_refused(wiki: Wiki) -> None:
-    assert cli([*db_args(wiki), "--config", "TAG_CASE=shouty"]) == 1
+    assert (
+        cli(["config", "set", "--in-db", *db_args(wiki), "TAG_CASE=shouty"])
+        == 1
+    )
     assert "TAG_CASE" not in config(wiki)
     assert "tags: t\n" in wiki.read("/a.md")
 
@@ -764,7 +773,7 @@ def test_page_type_does_not_rewrite_pages(wiki: Wiki) -> None:
 
 def test_page_types_setting_allows_custom_type(wiki: Wiki) -> None:
     typed(wiki, "/a.md", "essay")
-    cli([*db_args(wiki), "--config", "PAGE_TYPES=[essay]"])
+    cli(["config", "set", "--in-db", *db_args(wiki), "PAGE_TYPES=[essay]"])
     assert cli([*wiki.args, "-q"]) == 0
     assert ("Alpha", "essay", "linked", "Beta", None) in mind_map_types(wiki)
 
@@ -776,7 +785,10 @@ def test_run_options_fields_are_all_recorded(wiki: Wiki) -> None:
 
 
 def test_cli_rejects_old_db_key(wiki: Wiki) -> None:
-    assert cli([*db_args(wiki), "--config", "SQLLIGHT_DB_PATH=x"]) == 1
+    assert (
+        cli(["config", "set", "--in-db", *db_args(wiki), "SQLLIGHT_DB_PATH=x"])
+        == 1
+    )
 
 
 MAP = "/maps/mind-map.md"
@@ -818,19 +830,20 @@ def test_mind_map_page_is_not_processed_as_a_page(wiki: Wiki) -> None:
 
 
 def test_cli_mind_map_from_config_then_deleted(wiki: Wiki) -> None:
-    cli([*db_args(wiki), "--config", f"MINDMAP_PAGE_LOC={MAP}"])
+    cli(["config", "set", "--in-db", *db_args(wiki), f"MINDMAP_PAGE_LOC={MAP}"])
     assert cli([*wiki.args, "-q"]) == 0
     assert map_graph(wiki)["nodes"]
-    cli([*db_args(wiki), "--del-config", "MINDMAP_PAGE_LOC"])
+    cli(["config", "unset", "--in-db", *db_args(wiki), "MINDMAP_PAGE_LOC"])
     wiki.write("/c.md", page_text("c", "Gamma"))
     before = wiki.read(MAP)
     assert cli([*wiki.args, "-q"]) == 0
     assert wiki.read(MAP) == before  # no longer generated (file is kept)
 
 
-@pytest.mark.parametrize("flag", ["--mindmap-page-loc", "--MINDMAP_PAGE_LOC"])
-def test_cli_mind_map_flag(wiki: Wiki, flag: str) -> None:
-    assert cli([*wiki.args, flag, "maps/mind-map.md", "-q"]) == 0
+def test_cli_mind_map_flag(wiki: Wiki) -> None:
+    assert (
+        cli([*wiki.args, "--mindmap-page-loc", "maps/mind-map.md", "-q"]) == 0
+    )
     assert map_graph(wiki)["nodes"]
 
 
@@ -842,7 +855,7 @@ def test_cli_prints_wikijs_snippet_without_a_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)  # no .markdown_linker, no --db
-    assert cli(["--wikijs-snippet"]) == 0
+    assert cli(["snippet"]) == 0
     out = capsys.readouterr().out
     assert "markdown_linker_mind_map" in out and "<script>" in out
     assert list(tmp_path.iterdir()) == []  # no DB created

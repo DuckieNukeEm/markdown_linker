@@ -73,15 +73,17 @@ Setting                  Used by the hook
 ``BACKLINK_FILE_TYPES``  yes; other staged files are ignored
 ``TAG_CASE``             yes
 ``PAGE_TYPES``           yes
+``EXTRA_PAGE_TYPES``     yes
 ``DEFAULT_TYPE``         yes
-``IGNORE_TYPE_CHECK``    yes
+``TYPE_CHECK``           yes
 ``MINDMAP_PAGE_LOC``     yes; the mind map page is staged when it changes
 ``CHANGE_ONLY``          no; the staged files decide
 =======================  ====================================================
 
-Put ``.markdown_linker`` in the repository root. Since the hook can't
-prompt, set ``DEFAULT_TYPE`` or ``IGNORE_TYPE_CHECK`` there if untyped pages
-shouldn't block commits.
+Put ``.markdown_linker`` in the repository root. The hook can't prompt, so
+with ``TYPE_CHECK: true`` an untyped staged page blocks the commit unless
+``DEFAULT_TYPE`` is set. With the default (``TYPE_CHECK: false``) untyped
+pages never block.
 
 What happens on commit
 ----------------------
@@ -106,8 +108,8 @@ Exit  Cause, with the message
       ``these pages would be rewritten but have unstaged edits; stage or
       stash them first: w/beta.md``
 2     Two pages share an ``id``.
-3     A staged page has no ``type:``. Fix the page, or set ``DEFAULT_TYPE``
-      / ``IGNORE_TYPE_CHECK`` (:doc:`types`).
+3     ``TYPE_CHECK`` is on and a staged page has no ``type:``. Fix the
+      page, set ``DEFAULT_TYPE``, or turn ``TYPE_CHECK`` off (:doc:`types`).
 ====  ========================================================================
 
 To commit once without the hook:

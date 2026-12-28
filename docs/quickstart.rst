@@ -54,7 +54,8 @@ Nothing is written. How to read the report: :doc:`dry_run`.
    markdown_linker --validate-database --default-type note
 
 ``--default-type note`` gives every untyped page ``type: note``. Leave it
-out to be asked page by page (:doc:`types`). The run ends with a summary,
+out to leave them untyped, or use ``--type-check`` instead to be asked page
+by page (:doc:`types`). The run ends with a summary,
 here for a two-page wiki:
 
 .. code-block:: text
@@ -71,9 +72,9 @@ Every flag: :doc:`running`.
    printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
    chmod +x .git/hooks/pre-commit
 
-From now on every commit updates backlinks for the pages it touches. Add
-``DEFAULT_TYPE: note`` to ``.markdown_linker`` so untyped pages don't block
-commits. Details: :doc:`git_hook`.
+From now on every commit updates backlinks for the pages it touches. If you
+turn on ``TYPE_CHECK``, also set ``DEFAULT_TYPE`` in ``.markdown_linker``,
+or untyped pages block commits. Details: :doc:`git_hook`.
 
 6. Optional extras
 ------------------

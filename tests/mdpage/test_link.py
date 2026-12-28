@@ -81,6 +81,17 @@ def test_link_wraps_paths_with_spaces(wiki: Path, capsys) -> None:
     assert out == "[Spaced](</My Notes/a b.md>)\n"
 
 
+@pytest.mark.parametrize("arg", ["/SlipBox/luck.md", "SlipBox/luck.md"])
+def test_link_takes_a_wiki_path(wiki: Path, capsys, arg: str) -> None:
+    # cwd is wiki's parent, so "SlipBox/luck.md" is no file from here
+    assert link(capsys, arg, "--root", str(wiki)) == (0, LUCK + "\n", "")
+
+
+def test_link_wiki_path_must_exist(wiki: Path, capsys) -> None:
+    code, _, err = link(capsys, "/SlipBox/nope.md", "--root", str(wiki))
+    assert code == 1 and "does not exist" in err
+
+
 def test_link_without_root_is_an_error(wiki: Path, capsys) -> None:
     code, out, err = link(capsys, str(wiki / "SlipBox" / "luck.md"))
     assert (code, out) == (1, "")

@@ -34,7 +34,7 @@ class Wiki:
 
     def index(self) -> None:
         """Fill the database the way a real markdown_linker run does."""
-        options = RunOptions(validate_database=True, ignore_type_check=True)
+        options = RunOptions(validate_database=True)
         run(str(self.root), str(self.db), options)
 
 

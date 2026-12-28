@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import json
 import logging
 import sys
 from collections.abc import Sequence
@@ -20,7 +21,7 @@ from markdown_linker.dry_run import DryRunReport, fill_report
 from markdown_linker.dry_run import render as render_report
 from markdown_linker.dry_run import snapshot
 from markdown_linker.mind_map import wikijs_snippet, write_mind_map
-from markdown_linker.move import MoveError, apply_move, plan_move, wiki_path
+from markdown_linker.move import MoveError, apply_move, plan_move
 from markdown_linker.page_type import (
     Ask,
     MissingTypeError,
@@ -35,22 +36,30 @@ from markdown_linker.settings import (
     CHANGE_ONLY_KEY,
     DB_KEY,
     DEFAULT_TYPE_KEY,
+    DOTFILE,
     HELP_TEXT,
-    IGNORE_TYPE_CHECK_KEY,
     MINDMAP_KEY,
     PAGE_TYPES_KEY,
     ROOT_KEY,
     TAG_CASE_KEY,
+    TYPE_CHECK_KEY,
     TYPES_KEY,
     SettingsError,
+    check_keys,
     edit_config,
+    edit_dotfile,
+    find_dotfile,
     load_settings,
     locate,
     parse_assignments,
+    read_db_config,
+    read_dotfile,
+    resolve,
+    sources,
 )
 from markdown_linker.sql import PageDB, SQLite
 from markdown_linker.utils import format_abs_path, format_rel_path, list_files
-from markdown_linker.utils.paths import wants_html
+from markdown_linker.utils.paths import wants_html, wiki_path
 from markdown_linker.weave import (
     DEFAULT_BACKLINK_FILE_TYPES,
     remove_md,
@@ -81,7 +90,7 @@ class RunOptions:
     page_types: Sequence[str] = DEFAULT_PAGE_TYPES
     mindmap_page_loc: Optional[str] = None  # wiki path; None: no mind map
     default_type: Optional[str] = None  # for pages with no type
-    ignore_type_check: bool = False  # True: leave untyped pages alone
+    type_check: bool = False  # True: ask for (or require) a type
 
     def as_config(self) -> dict[str, Any]:
         """{FIELD_NAME: value} with sequences as lists (JSON-friendly)."""
@@ -186,14 +195,14 @@ def _check_types(
     """Type the untyped pages. A dry run never asks or fails: it lists
     them in ``report`` (a default type is still applied, to show it)."""
     if options.dry_run and not options.default_type:
-        if report is not None and not options.ignore_type_check:
+        if report is not None and options.type_check:
             report.untyped.extend(p.rel_path for p in untyped(book.pages()))
         return
     assign_types(
         book.pages(),
         options.page_types,
         default=options.default_type,
-        ignore=options.ignore_type_check,
+        check=options.type_check,
         ask=ask,
     )
 
@@ -317,47 +326,27 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--mindmap-page-loc",
-        "--MINDMAP_PAGE_LOC",
         dest="mindmap_page_loc",
         metavar="PATH",
         help="write the mind map page here (.md, relative to ROOT_DIR); "
         "default MINDMAP_PAGE_LOC, none if unset",
     )
     parser.add_argument(
-        "--wikijs-snippet",
-        action="store_true",
-        help="print the mind map viewer for Wiki.js Head HTML, then exit",
-    )
-    type_check = parser.add_mutually_exclusive_group()
-    type_check.add_argument(
         "--default-type",
         metavar="TYPE",
         help="give pages with no type this type (one of PAGE_TYPES)",
     )
-    type_check.add_argument(
-        "--ignore-type-check",
+    parser.add_argument(
+        "--type-check",
         action=argparse.BooleanOptionalAction,
         default=None,
-        help="do not ask for (or require) a type on untyped pages",
+        help="ask for (or, with no terminal, require) a type on untyped "
+        "pages (default TYPE_CHECK, false)",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="show which pages and table rows would change; write nothing",
-    )
-    parser.add_argument(
-        "--config",
-        nargs="+",
-        default=[],
-        metavar="KEY=VALUE",
-        help="store settings in the DB's config table, then exit",
-    )
-    parser.add_argument(
-        "--del-config",
-        nargs="+",
-        default=[],
-        metavar="KEY",
-        help="delete settings from the DB's config table, then exit",
     )
     parser.add_argument(
         "-q", "--quiet", action="store_true", help="only report problems"
@@ -386,7 +375,7 @@ def options_from(settings: dict, **run_flags: Any) -> RunOptions:
         page_types=tuple(settings[PAGE_TYPES_KEY]),
         mindmap_page_loc=settings[MINDMAP_KEY],
         default_type=settings[DEFAULT_TYPE_KEY],
-        ignore_type_check=settings[IGNORE_TYPE_CHECK_KEY],
+        type_check=settings[TYPE_CHECK_KEY],
     )
     return dataclasses.replace(options, **run_flags)
 
@@ -438,7 +427,8 @@ def _move_cli(argv: Sequence[str]) -> int:
             settings,
             markdown_list=(new, *edited),
             deleted_list=(old,),
-            ignore_type_check=True,
+            default_type=None,  # a move never types pages
+            type_check=False,
         ),
     )
     return 0
@@ -462,25 +452,125 @@ def _report_cli(argv: Sequence[str]) -> int:
     return 0
 
 
+def _config_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="markdown_linker config",
+        description=f"Read or change settings: {DOTFILE} by default, the "
+        "database's config table with --in-db.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("get", help="print the value a run would use").add_argument(
+        "key"
+    )
+    sub.add_parser("show", help="every setting and where it's from")
+    for action, meta, text in (
+        ("set", "KEY=VALUE", "store settings; values are parsed as YAML"),
+        ("unset", "KEY", "remove settings"),
+    ):
+        edit = sub.add_parser(action, help=text)
+        edit.add_argument("items", nargs="+", metavar=meta)
+        edit.add_argument(
+            "--in-db",
+            action="store_true",
+            help="change the database's config table, not " + DOTFILE,
+        )
+    for command in sub.choices.values():
+        command.add_argument("--db", help="path of the SQLite database")
+    return parser
+
+
+def _show_value(value: Any) -> str:
+    return json.dumps(value)
+
+
+def _config_cli(argv: Sequence[str]) -> int:
+    args = _config_parser().parse_args(argv)
+    setup_logging(False)
+    try:
+        if args.action == "set" and not args.in_db:
+            edit_dotfile(Path.cwd(), parse_assignments(args.items), [])
+            return 0
+        if args.action == "unset" and not args.in_db:
+            edit_dotfile(Path.cwd(), {}, args.items)
+            return 0
+        dotfile, db_path = locate(args.db, Path.cwd())
+        if args.action in ("set", "unset"):
+            sets = parse_assignments(args.items) if args.action == "set" else {}
+            unsets = args.items if args.action == "unset" else []
+            edit_config(db_path, sets, unsets, dotfile)
+            return 0
+        _print_config(args, dotfile, db_path)
+    except SettingsError as exc:
+        log.error("%s", exc)
+        return 1
+    return 0
+
+
+def _print_config(
+    args: argparse.Namespace, dotfile: dict, db_path: str
+) -> None:
+    """``config get`` / ``config show``."""
+    db_config = read_db_config(db_path)
+    values = {**resolve({}, dotfile, db_config), DB_KEY: db_path}
+    found = find_dotfile(Path.cwd())
+    written = read_dotfile(found) if found else {}
+    if args.action == "get":
+        check_keys([args.key], "config get", sources({}, {}, {}))
+        print(_show_value(values.get(args.key)))
+        return
+    for key, source in sources({DB_KEY: args.db}, written, db_config).items():
+        print(f"{key} = {_show_value(values.get(key))}  (from {source})")
+
+
+def _snippet_cli(argv: Sequence[str]) -> int:
+    argparse.ArgumentParser(
+        prog="markdown_linker snippet",
+        description="Print the mind map viewer for Wiki.js Head HTML.",
+    ).parse_args(argv)
+    print(wikijs_snippet(), end="")  # stdout is the product: no logging
+    return 0
+
+
 # ``markdown_linker <command> ...``; page arguments are .md paths, so no clash.
-COMMANDS = {"report": _report_cli, "move": _move_cli}
+COMMANDS = {
+    "config": _config_cli,
+    "snippet": _snippet_cli,
+    "report": _report_cli,
+    "move": _move_cli,
+}
+REMOVED_FLAGS = {
+    "--config": "markdown_linker config set --in-db KEY=VALUE",
+    "--del-config": "markdown_linker config unset --in-db KEY",
+    "--wikijs-snippet": "markdown_linker snippet",
+    "--MINDMAP_PAGE_LOC": "--mindmap-page-loc",
+    "--ignore-type-check": "--no-type-check (off is now the default)",
+    "--no-ignore-type-check": "--type-check",
+}
+
+
+def _removed_flag(argv: Sequence[str]) -> Optional[str]:
+    for arg in argv:
+        flag = arg.split("=", 1)[0]
+        if flag in REMOVED_FLAGS:
+            return f"{flag} was removed: use {REMOVED_FLAGS[flag]}"
+    return None
 
 
 def cli(argv: Optional[Sequence[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] in COMMANDS:
         return COMMANDS[argv[0]](argv[1:])
+    if argv and argv[0] == "run":
+        argv = argv[1:]
+    removed = _removed_flag(argv)
+    if removed:
+        setup_logging(False)
+        log.error("%s", removed)
+        return 2
     args = _parser().parse_args(argv)
     setup_logging(args.quiet)
-    if args.wikijs_snippet:
-        print(wikijs_snippet(), end="")  # stdout is the product: no logging
-        return 0
     try:
         dotfile, db_path = locate(args.db, Path.cwd())
-        if args.config or args.del_config:
-            sets = parse_assignments(args.config)
-            edit_config(db_path, sets, args.del_config, dotfile)
-            return 0
         settings = load_settings(
             {
                 ROOT_KEY: args.root,
@@ -489,21 +579,22 @@ def cli(argv: Optional[Sequence[str]] = None) -> int:
                 TAG_CASE_KEY: args.tag_case,
                 MINDMAP_KEY: args.mindmap_page_loc,
                 DEFAULT_TYPE_KEY: args.default_type,
-                IGNORE_TYPE_CHECK_KEY: args.ignore_type_check,
+                TYPE_CHECK_KEY: args.type_check,
             },
             dotfile,
             db_path,
         )
+        root = Path(settings[ROOT_KEY]).resolve()
         options = options_from(
             settings,
-            markdown_list=tuple(args.files),
+            markdown_list=tuple(wiki_path(f, root, True) for f in args.files),
             validate_database=args.validate_database,
-            deleted_list=tuple(args.deleted),
+            deleted_list=tuple(wiki_path(f, root, False) for f in args.deleted),
             dry_run=args.dry_run,
         )
         report = DryRunReport() if args.dry_run else None
         ask = prompt_type if _interactive() else None
-        run(settings[ROOT_KEY], db_path, options, report=report, ask=ask)
+        run(str(root), db_path, options, report=report, ask=ask)
     except SettingsError as exc:
         log.error("%s", exc)
         return 1

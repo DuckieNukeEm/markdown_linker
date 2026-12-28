@@ -12,12 +12,12 @@ table (type, default, meaning) and more examples.
 
    * - Command
      - What it does
-   * - :ref:`markdown_linker [FILES] <cmd-run>`
+   * - :ref:`markdown_linker [run] [FILES] <cmd-run>`
      - Read pages, record their links, write ``# Backlinks`` sections.
-   * - :ref:`markdown_linker --config / --del-config <cmd-config>`
-     - Store or delete settings in the database, then exit.
-   * - :ref:`markdown_linker --wikijs-snippet <cmd-snippet>`
-     - Print the mind map viewer for Wiki.js, then exit.
+   * - :ref:`markdown_linker config <cmd-config>`
+     - ``get``, ``set``, ``unset``, ``show`` settings.
+   * - :ref:`markdown_linker snippet <cmd-snippet>`
+     - Print the mind map viewer for Wiki.js.
    * - :ref:`markdown_linker report <cmd-report>`
      - List broken links, unlinked pages, case-twin tags, untyped pages.
    * - :ref:`markdown_linker move <cmd-move>`
@@ -39,14 +39,16 @@ markdown_linker
 
 .. _cmd-run:
 
-Run (no subcommand)
-~~~~~~~~~~~~~~~~~~~
+run (or no subcommand)
+~~~~~~~~~~~~~~~~~~~~~~
 
 Process ``FILES``, or every page under the root when none are given.
+``FILES`` and ``--deleted`` take file paths or wiki paths.
 
 .. code-block:: bash
 
    markdown_linker
+   markdown_linker run wiki/notes/alpha.md --dry-run
    markdown_linker /notes/alpha.md --dry-run
 
 Every option:
@@ -55,48 +57,79 @@ Every option:
 
    markdown_linker /gamma.md --root w --db wiki.db --deleted /old.md \
        --types .md --no-change-only --tag-case lower \
-       --mindmap-page-loc Mind_Map.md --default-type note --dry-run -q
+       --mindmap-page-loc Mind_Map.md --default-type note --type-check \
+       --dry-run -q
 
-``--validate-database`` and ``--ignore-type-check`` are left out above:
-``--validate-database`` reads every page, so ``FILES`` would be ignored, and
-``--ignore-type-check`` can't be used with ``--default-type``.
+``--validate-database`` is left out above: it reads every page, so
+``FILES`` would be ignored.
 
-Full table: :doc:`running`.
+Removed flags (``--config``, ``--del-config``, ``--wikijs-snippet``,
+``--MINDMAP_PAGE_LOC``, ``--ignore-type-check``) exit with code 2 and name
+their replacement. Full table and removed flags: :doc:`running`.
 
 .. literalinclude:: _generated/cmd_run.txt
    :language: text
 
 .. _cmd-config:
 
---config and --del-config
-~~~~~~~~~~~~~~~~~~~~~~~~~
+config
+~~~~~~
 
-Store settings in the database's ``config`` table, or delete them. Values
-are parsed as YAML and checked first; a bad value stores nothing. No run
-happens.
+Read or change settings. ``set`` and ``unset`` write the nearest
+``.markdown_linker`` (creating one if there's none; it then needs
+``SQLITE_DB_PATH``), or the database's ``config`` table with ``--in-db``.
+Values are parsed as YAML and checked first; a bad value or unknown key
+writes nothing. No run happens.
 
 .. code-block:: bash
 
-   markdown_linker --config TAG_CASE=lower DEFAULT_TYPE=note
-   markdown_linker --del-config TAG_CASE DEFAULT_TYPE
-   markdown_linker --db wiki.db --config TAG_CASE=lower --del-config DEFAULT_TYPE
+   markdown_linker config set TAG_CASE=lower DEFAULT_TYPE=note
+   markdown_linker config unset TAG_CASE DEFAULT_TYPE
+   markdown_linker config get PAGE_TYPES
+   markdown_linker config show
 
-Keys and types: :doc:`configuration`. Details: :ref:`running
-<storing-settings>`.
+Every option:
+
+.. code-block:: bash
+
+   markdown_linker config set --in-db --db wiki.db TAG_CASE=lower "EXTRA_PAGE_TYPES=[essay]"
+   markdown_linker config unset --in-db --db wiki.db TAG_CASE EXTRA_PAGE_TYPES
+   markdown_linker config get --db wiki.db TAG_CASE
+   markdown_linker config show --db wiki.db
+
+Keys, types and sample output: :doc:`configuration`.
+
+.. literalinclude:: _generated/cmd_config.txt
+   :language: text
+
+.. literalinclude:: _generated/cmd_config_set.txt
+   :language: text
+
+.. literalinclude:: _generated/cmd_config_unset.txt
+   :language: text
+
+.. literalinclude:: _generated/cmd_config_get.txt
+   :language: text
+
+.. literalinclude:: _generated/cmd_config_show.txt
+   :language: text
 
 .. _cmd-snippet:
 
---wikijs-snippet
-~~~~~~~~~~~~~~~~
+snippet
+~~~~~~~
 
 Print the HTML that draws the mind map, for Wiki.js **Head HTML**. Nothing
-else is read or written.
+else is read or written; it needs no settings.
 
 .. code-block:: bash
 
-   markdown_linker --wikijs-snippet > head.html
+   markdown_linker snippet > head.html
 
 Details: :doc:`mind_map`.
+
+.. literalinclude:: _generated/cmd_snippet.txt
+   :language: text
 
 .. _cmd-report:
 
@@ -216,11 +249,13 @@ Full table: :doc:`mdpage`.
 mdpage link
 ~~~~~~~~~~~
 
-Print a ready-to-paste link to one page.
+Print a ready-to-paste link to one page, given as a file path or a wiki
+path.
 
 .. code-block:: bash
 
    mdpage link Wiki/SlipBox/luck_in_life.md --root Wiki
+   mdpage link /SlipBox/luck_in_life.md --root Wiki
 
 Full table: :doc:`mdpage`.
 

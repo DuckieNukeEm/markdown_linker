@@ -39,7 +39,7 @@ Or let the helper script create a `.venv` for you:
 ## Usage
 
 ```bash
-.venv/bin/backlinks [FILES ...] [--root WIKI_ROOT] [--db /path/wiki.db] [options]
+.venv/bin/markdown_linker [run] [FILES ...] [--root WIKI_ROOT] [--db /path/wiki.db] [options]
 ```
 
 `--root` and `--db` can be left out when a `.markdown_linker` file or the database's
@@ -47,24 +47,35 @@ Or let the helper script create a `.venv` for you:
 
 | Option | Meaning |
 |---|---|
-| `FILES` | Pages to process. Default: every `.md` file under the root (hidden folders such as `.git` are skipped). |
+| `FILES` | Pages to process, as file paths (`wiki/notes/a.md`) or wiki paths (`/notes/a.md`). Default: every `.md` file under the root (hidden folders such as `.git` are skipped). |
 | `--root DIR` | Wiki root directory (`/` in links). |
 | `--db PATH` | SQLite database. |
 | `--validate-database` | Process every page and clean up pages that are in the database but gone from disk (deleted or moved). |
 | `--change-only` | Only process pages modified since the last run finished (`LAST_UPDATE` in the `config` table; all pages if the database is empty). Ignored with `--validate-database`. Does not detect deleted pages. |
-| `--deleted PATH ...` | Pages that were deleted or moved away (their old paths). |
+| `--deleted PATH ...` | Pages that were deleted or moved away (their old paths, as file or wiki paths). |
 | `--types EXT ...` | File types allowed to receive a backlinks section. Default `.md`. |
 | `--tag-case MODE` | Recase tags: `keep` (default), `lower`, `upper` or `proper`. See TAG CASE below. |
-| `--mindmap-page-loc PATH` | Write the mind map page here (`.md`, relative to the wiki root). Also `--MINDMAP_PAGE_LOC`. Default: the `MINDMAP_PAGE_LOC` setting; no page if unset. See [Mind map in Wiki.js](#mind-map-in-wikijs). |
-| `--wikijs-snippet` | Print the mind map viewer to paste into Wiki.js Head HTML, then exit. Needs no database. |
+| `--mindmap-page-loc PATH` | Write the mind map page here (`.md`, relative to the wiki root). Default: the `MINDMAP_PAGE_LOC` setting; no page if unset. See [Mind map in Wiki.js](#mind-map-in-wikijs). |
 | `--default-type TYPE` | Give every page this run reads that has no `type:` this type (one of `PAGE_TYPES`). Also the `DEFAULT_TYPE` setting. |
-| `--ignore-type-check` | Leave pages with no `type:` alone: no prompt, no failure. Also the `IGNORE_TYPE_CHECK` setting. Can't be combined with `--default-type`. |
+| `--type-check` / `--no-type-check` | Ask for a type on untyped pages (with no terminal: stop, exit 3), or don't. Also the `TYPE_CHECK` setting, default `false`. |
 | `--dry-run` | Write nothing; print what would change. For each page: backlinks added (`+`), removed (`-`) or retitled (`~`), and front-matter changes. For each table (`md_tracker`, `linkage`, `page_tag`): the rows that would be inserted, updated (only the changed columns) or deleted. Timestamps and `config` are left out. |
-| `--config KEY=VALUE ...` | Store settings in the `config` table, then exit. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
-| `--del-config KEY ...` | Delete settings from the `config` table, then exit. |
 | `-q` | Only report problems. |
 
-**Page types.** Every page a run reads must have a `type:` from `PAGE_TYPES`. In a terminal, you're asked for each untyped page (Enter skips it, `q` quits without changing anything). With no terminal (the git hook, cron, piped input) and neither option above set, the run stops before changing anything, prints which pages have no type and how to fix it, and exits 3. That blocks the commit when it happens in the hook. Set `DEFAULT_TYPE` or `IGNORE_TYPE_CHECK` in `.markdown_linker` if the hook should get through.
+**Page types.** `type:` comes from `PAGE_TYPES` (plus `EXTRA_PAGE_TYPES`). With `DEFAULT_TYPE` set, every untyped page a run reads gets it. Otherwise untyped pages are left alone, unless `TYPE_CHECK` is on: then, in a terminal, you're asked for each untyped page (Enter skips it, `q` quits without changing anything), and with no terminal (the git hook, cron, piped input) the run stops before changing anything, prints which pages have no type and how to fix it, and exits 3. That blocks the commit when it happens in the hook.
+
+**Other commands.**
+
+| Command | What it does |
+|---|---|
+| `markdown_linker config set KEY=VALUE ... [--in-db]` | Write settings to `.markdown_linker` (created if missing; needs `SQLITE_DB_PATH`), or the database's `config` table with `--in-db`. Values are parsed as YAML (`[.md, .html]`, `true`, `3`). |
+| `markdown_linker config unset KEY ... [--in-db]` | Remove settings. |
+| `markdown_linker config get KEY` | Print the value a run would use. |
+| `markdown_linker config show` | Print every setting and where it came from. |
+| `markdown_linker snippet` | Print the mind map viewer to paste into Wiki.js Head HTML. Needs no database. |
+| `markdown_linker report` | Broken links, unlinked pages, case-twin tags, untyped pages. |
+| `markdown_linker move OLD NEW` | Move a page and rewrite every link to it. |
+
+Removed flags exit 2 and name their replacement: `--config` (now `config set --in-db`), `--del-config` (`config unset --in-db`), `--wikijs-snippet` (`snippet`), `--MINDMAP_PAGE_LOC` (`--mindmap-page-loc`), `--ignore-type-check` (`--no-type-check`, now the default). The `IGNORE_TYPE_CHECK` key is an error too: use `TYPE_CHECK`.
 
 Try `--dry-run` first: on the first run every page missing `id`, `backlink`
 or `lock` in its front matter gets them added.
@@ -80,11 +91,26 @@ HOW IT WORKS
   Each run reads pages, records their links in a SQLite DB, and writes a
   "# Backlinks" section into every page that is linked to.
 
+COMMANDS
+  markdown_linker [run] [FILES] [flags]  one pass (flags above)
+  markdown_linker config get KEY         the value a run would use
+  markdown_linker config set KEY=VALUE ... [--in-db]
+                                         write .markdown_linker (or the DB)
+  markdown_linker config unset KEY ... [--in-db]
+  markdown_linker config show            every setting and where it's from
+  markdown_linker snippet                mind map viewer for Wiki.js Head HTML
+  markdown_linker report [--db DB]       broken links, unlinked pages,
+                                         case-twin tags, untyped pages
+  markdown_linker move OLD NEW [--dry-run]
+                                         move a page, rewrite links to it
+  FILES, --deleted, OLD and NEW take file paths or wiki paths (/notes/a.md).
+
 WHERE SETTINGS COME FROM  (first match wins)
   1. command-line flags        --root, --db, --types, --tag-case ...
   2. .markdown_linker          YAML file, found by walking up from the cwd
-  3. config table in the DB    set with --config / removed with --del-config
+  3. config table in the DB    config set --in-db / config unset --in-db
   4. built-in defaults
+  An unknown key in 2 or 3 is an error.
 
 .markdown_linker  (YAML mapping; relative paths resolve against its folder)
   SQLITE_DB_PATH: .git/backlinks.db      required
@@ -93,9 +119,10 @@ WHERE SETTINGS COME FROM  (first match wins)
   CHANGE_ONLY: false                     optional
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
+  EXTRA_PAGE_TYPES: [essay]              optional: added to PAGE_TYPES
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
   DEFAULT_TYPE: note                     optional: type for untyped pages
-  IGNORE_TYPE_CHECK: false               optional: true skips the type check
+  TYPE_CHECK: false                      optional: true asks for a type
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -108,15 +135,15 @@ PAGE TYPE
   a warning. Default PAGE_TYPES:
     note, quote, book, landing, recipe, idea, plan, connection, howto,
     chapter
-  A page this run reads with no type is given one, before anything is
-  written (locked pages are skipped):
-    --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
-    --default-type TYPE / DEFAULT_TYPE        every untyped page gets TYPE
-    in a terminal                             you are asked, page by page
-                                              (Enter skips, q quits)
-    no terminal (hook, cron, piped)           the run stops, prints which
-                                              pages and why, and exits 3
-  --dry-run never asks; it lists the untyped pages.
+  A page this run reads with no type (locked pages are skipped):
+    --default-type TYPE / DEFAULT_TYPE    gets TYPE
+    else, --type-check / TYPE_CHECK: true
+      in a terminal                       you are asked, page by page
+                                          (Enter skips, q quits)
+      no terminal (hook, cron, piped)     the run stops before writing,
+                                          prints which pages, and exits 3
+    else (the default)                    stays untyped
+  --dry-run never asks; with the check on it lists the untyped pages.
 
 MIND MAP
   View mind_map: one row per edge, source -> target. Columns: source_id,
@@ -129,18 +156,7 @@ MIND MAP
   graph in one ```json block. The page is generated, so markdown_linker never
   reads it as a wiki page. Unset or deleted: the page stops being updated,
   but the file is not removed. To draw it, paste the output of
-  markdown_linker --wikijs-snippet into Wiki.js Head HTML (see the README).
-
-STORING SETTINGS IN THE DB
-  markdown_linker --config KEY=VALUE [KEY=VALUE ...]  values parsed as YAML
-  markdown_linker --del-config KEY [KEY ...]
-  Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
-
-OTHER COMMANDS
-  markdown_linker report [--db DB]
-      broken links, pages with no links, case-twin tags, untyped pages
-  markdown_linker move OLD NEW [--dry-run]
-      move a page and rewrite links to it
+  markdown_linker snippet into Wiki.js Head HTML (see the README).
 
 GIT PRE-COMMIT HOOK
   printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
@@ -151,7 +167,8 @@ GIT PRE-COMMIT HOOK
   Skip once: git commit --no-verify
 
 EXIT CODES
-  0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
+  0 ok   1 settings error, or unstaged edits (hook)
+  2 duplicate page ids, or a bad or removed flag
   3 pages have no type and no terminal to ask (or you quit the prompt)
 ```
 
@@ -192,10 +209,10 @@ A backlinks section looks like this and is kept sorted by title:
 ## Mind map in Wiki.js
 
 1. Choose where the page goes, relative to the wiki root:
-   `markdown_linker --config MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
+   `markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
    `MINDMAP_PAGE_LOC: maps/mind-map.md` in `.markdown_linker`. From then on every run (and
    the hook, which stages it) rewrites that page whenever the graph changes. To stop,
-   use `markdown_linker --del-config MINDMAP_PAGE_LOC`. The file is left in place; delete
+   use `markdown_linker config unset MINDMAP_PAGE_LOC`. The file is left in place; delete
    it yourself.
 2. The page has Wiki.js front matter (`title: Mind Map`) and one ```` ```json ````
    block: `{"markdown_linker_mind_map": 1, "nodes": [...], "edges": [...]}`.
@@ -203,7 +220,7 @@ A backlinks section looks like this and is kept sorted by title:
    - Tag nodes: id `tag:<tag>`, so a tag never clashes with a page id.
    - Edges: `from`, `to`, `kind` (`linked` or `tag`).
    - Links to untracked pages are left out.
-3. Run `markdown_linker --wikijs-snippet` and paste its output into Wiki.js under
+3. Run `markdown_linker snippet` and paste its output into Wiki.js under
    **Administration → Theme → Code Injection → Head HTML Injection**, then **Apply**.
    You do this once; the viewer then redraws the page from the current JSON on every
    visit. Page bodies can't do this themselves, because Wiki.js strips `<script>` from
@@ -246,7 +263,7 @@ in order.
 | Module | What it does |
 |---|---|
 | `main.py` | `run()` (the pipeline below), `RunOptions`, the `markdown_linker` CLI. |
-| `settings.py` | Where settings come from: `.markdown_linker`, the `config` table, defaults. Also `--config` / `--del-config`. |
+| `settings.py` | Where settings come from: `.markdown_linker`, the `config` table, defaults. Key checks, and `config set` / `unset` / `show`. |
 | `hook.py` | `markdown_linker-hook`: the git pre-commit hook. |
 | `book/` | `Book`: the pages open in this run. |
 | `markdown/` | `Page`: one markdown file, with its links and its backlinks section. |
@@ -275,7 +292,7 @@ in order.
   backlinks. `source_id` is always the page whose file holds the link text. The
   comment in `sql/schema.py` has a worked example.
 - **`page_tag`**: one row per page and tag.
-- **`config`**: settings (`--config`), `LAST_RUN` and `LAST_UPDATE`.
+- **`config`**: settings (`config set --in-db`), `LAST_RUN` and `LAST_UPDATE`.
 - **`mind_map`** (view): page → page (`link_type = 'linked'`) and page → tag
   (`'tag'`) edges, with titles, types, paths and tags of both ends.
 

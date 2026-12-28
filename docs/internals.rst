@@ -12,7 +12,8 @@ Module             What it does
 =================  ==========================================================
 ``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI
                    and its ``report``/``move`` subcommands.
-``settings.py``    Where settings come from, ``--config``, the help text.
+``settings.py``    Where settings come from, key checks, ``config``
+                   set/unset/show, the help text.
 ``hook.py``        ``markdown_linker-hook``, the git pre-commit hook.
 ``book/``          ``Book``: the pages open in this run.
 ``markdown/``      ``Page``: one file, its links and its backlinks section.

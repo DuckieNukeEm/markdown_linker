@@ -78,11 +78,9 @@ Each flag is described in :doc:`running`.
      - off
      - Hide the INFO log lines. The report still prints.
 
-.. warning::
-
-   ``--dry-run`` is ignored by ``--config``, ``--del-config`` and
-   ``--wikijs-snippet``. ``markdown_linker --config TAG_CASE=upper --dry-run``
-   *stores* the value.
+``--dry-run`` belongs to the run only. The ``config`` commands don't take
+it: ``config set`` checks a value before writing anything, so a bad value
+is never stored.
 
 Reading the report
 ------------------
@@ -109,9 +107,9 @@ Pages
    * - ``~ mind map regenerated``
      - The mind map page would be rewritten.
 
-``Pages without a type`` appears when pages have no ``type:`` and neither
-``--default-type`` nor ``--ignore-type-check`` applies. A real run would ask
-or fail; see :doc:`types`.
+``Pages without a type`` appears when pages have no ``type:``,
+``TYPE_CHECK`` (``--type-check``) is on and no ``--default-type`` applies.
+A real run would ask or fail; see :doc:`types`.
 
 Tables
 ~~~~~~

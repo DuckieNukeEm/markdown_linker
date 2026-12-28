@@ -12,7 +12,7 @@ from markdown_linker.main import RunOptions, cli, run
 from markdown_linker.page_type import MissingTypeError
 from markdown_linker.sql import PageDB, SQLite
 
-pytestmark = pytest.mark.type_check_on  # the real default: check is on
+pytestmark = pytest.mark.type_check_on  # TYPE_CHECK true for the CLI
 
 
 def page_text(uid: str, title: str, body: str = "", extra: str = "") -> str:
@@ -85,18 +85,22 @@ def test_prompt_answer_is_written_to_page_and_db(wiki: Path) -> None:
         asked.append(page.rel_path)
         return "note"
 
-    run(str(wiki), str(db(wiki)), RunOptions(), ask=ask)
+    run(str(wiki), str(db(wiki)), RunOptions(type_check=True), ask=ask)
     assert asked == ["/a.md"]  # /b.md already has a type
     assert "type: note\n" in (wiki / "a.md").read_text()
     assert tracker_types(wiki) == {"a": "note", "b": "book"}
 
 
 def test_no_terminal_fails_before_changing_anything(wiki: Path) -> None:
-    run(str(wiki), str(db(wiki)), RunOptions(ignore_type_check=True))
+    run(str(wiki), str(db(wiki)), RunOptions())
     (wiki / "c.md").write_text(page_text("c", "Gamma", "[A](/a.md)\n"))
     before = fingerprint(wiki)
     with pytest.raises(MissingTypeError) as caught:
-        run(str(wiki), str(db(wiki)), RunOptions(validate_database=True))
+        run(
+            str(wiki),
+            str(db(wiki)),
+            RunOptions(validate_database=True, type_check=True),
+        )
     assert caught.value.paths == ("/a.md", "/c.md")
     assert fingerprint(wiki) == before
 
@@ -108,8 +112,8 @@ def test_default_type_sets_every_untyped_page(wiki: Path) -> None:
     assert tracker_types(wiki) == {"a": "quote", "b": "book"}
 
 
-def test_ignore_type_check_keeps_pages_untyped(wiki: Path) -> None:
-    run(str(wiki), str(db(wiki)), RunOptions(ignore_type_check=True))
+def test_type_check_off_keeps_pages_untyped(wiki: Path) -> None:
+    run(str(wiki), str(db(wiki)), RunOptions())
     assert "type:" not in (wiki / "a.md").read_text()
     assert tracker_types(wiki)["a"] is None
 
@@ -117,7 +121,8 @@ def test_ignore_type_check_keeps_pages_untyped(wiki: Path) -> None:
 def test_dry_run_lists_untyped_pages_and_does_not_fail(wiki: Path) -> None:
     before = fingerprint(wiki)
     report = DryRunReport()
-    run(str(wiki), str(db(wiki)), RunOptions(dry_run=True), report=report)
+    options = RunOptions(dry_run=True, type_check=True)
+    run(str(wiki), str(db(wiki)), options, report=report)
     text = render(report)
     assert (
         "Pages without a type: 1 (a real run would ask, or fail without a "
@@ -146,14 +151,14 @@ def test_cli_without_terminal_prints_why_it_failed(
     wiki: Path, quiet: list
 ) -> None:
     before = fingerprint(wiki)
-    result = run_cli(wiki, *quiet)
+    result = run_cli(wiki, "--type-check", *quiet)
     assert result.returncode == 3
     assert "run stopped, nothing was changed: 1 page(s) have no type" in (
         result.stderr
     )
     assert "  /a.md\n" in result.stderr
     assert 'Fix: add "type: <one of note, quote, book,' in result.stderr
-    assert "--default-type TYPE or --ignore-type-check" in result.stderr
+    assert "--default-type TYPE or --no-type-check" in result.stderr
     assert fingerprint(wiki) == before
 
 
@@ -163,8 +168,8 @@ def test_cli_default_type_flag(wiki: Path) -> None:
     assert "type: idea\n" in (wiki / "a.md").read_text()
 
 
-def test_cli_ignore_type_check_flag(wiki: Path) -> None:
-    assert run_cli(wiki, "--ignore-type-check", "-q").returncode == 0
+def test_cli_type_check_is_off_by_default(wiki: Path) -> None:
+    assert run_cli(wiki, "-q").returncode == 0
     assert "type:" not in (wiki / "a.md").read_text()
 
 
@@ -174,19 +179,10 @@ def test_cli_bad_default_type_is_a_settings_error(wiki: Path) -> None:
     assert "DEFAULT_TYPE must be one of" in result.stderr
 
 
-def test_cli_flags_are_mutually_exclusive(wiki: Path) -> None:
-    with pytest.raises(SystemExit):
-        cli(
-            [
-                "--root",
-                str(wiki),
-                "--db",
-                str(db(wiki)),
-                "--default-type",
-                "note",
-                "--ignore-type-check",
-            ]
-        )
+def test_cli_default_type_applies_with_check_off(wiki: Path) -> None:
+    result = run_cli(wiki, "--default-type", "note", "--no-type-check", "-q")
+    assert result.returncode == 0, result.stderr
+    assert "type: note\n" in (wiki / "a.md").read_text()
 
 
 def test_cli_prompts_when_interactive(

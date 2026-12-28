@@ -1,8 +1,8 @@
 """Shared fixtures.
 
-Most tests build pages without a ``type:``. The type check (prompt, or fail
-with no terminal) is off for them by default; tests of the check itself are
-marked ``@pytest.mark.type_check_on`` to keep the real default.
+Most tests build pages without a ``type:``; the type check (prompt, or fail
+with no terminal) is off by default (TYPE_CHECK false), so they need
+nothing. Tests of the check turn it on with ``@pytest.mark.type_check_on``.
 """
 
 from datetime import datetime, timezone
@@ -14,7 +14,7 @@ from markdown_linker import settings
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
-        "markers", "type_check_on: keep the real IGNORE_TYPE_CHECK default"
+        "markers", "type_check_on: TYPE_CHECK defaults to true"
     )
 
 
@@ -28,9 +28,8 @@ def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def type_check_off(
+def type_check_on(
     request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if request.node.get_closest_marker("type_check_on"):
-        return
-    monkeypatch.setitem(settings.DEFAULTS, settings.IGNORE_TYPE_CHECK_KEY, True)
+        monkeypatch.setitem(settings.DEFAULTS, settings.TYPE_CHECK_KEY, True)

@@ -230,3 +230,13 @@ def wanted_suffixes(is_markdown: bool, is_html: bool) -> frozenset[str] | None:
 
 def _is_hidden(file: Path, base: Path) -> bool:
     return any(part.startswith(".") for part in file.relative_to(base).parts)
+
+
+def wiki_path(arg: str, root: Path, must_exist: bool) -> str:
+    """``arg`` as a wiki path: a file-system path under ``root`` if it (or,
+    for a new path, its folder) exists there, else already a wiki path."""
+    file = Path(arg).expanduser().resolve()
+    there = file.exists() if must_exist else file.parent.exists()
+    if file.is_relative_to(root) and there:
+        return format_rel_path(file, root)
+    return format_rel_path(arg.lstrip("/"), root)

@@ -171,7 +171,7 @@ def _run(root: Path) -> None:
     run(
         str(root),
         str(root.parent / "wiki.db"),
-        RunOptions(ignore_type_check=True),
+        RunOptions(),
     )
 
 

@@ -28,16 +28,17 @@ Commands
    * - Command
      - What it does
      - Page
-   * - ``markdown_linker [FILES]``
+   * - ``markdown_linker [run] [FILES]``
      - Read pages, write backlinks sections, update the database.
      - :doc:`running`
-   * - ``markdown_linker --config K=V``, ``--del-config K``
-     - Store or delete settings in the database.
+   * - ``markdown_linker config get|set|unset|show``
+     - Read or change settings in ``.markdown_linker`` (or, with
+       ``--in-db``, the database).
      - :doc:`configuration`
    * - ``markdown_linker --dry-run``
      - Show what a run would change.
      - :doc:`dry_run`
-   * - ``markdown_linker --wikijs-snippet``
+   * - ``markdown_linker snippet``
      - Print the mind map viewer for Wiki.js.
      - :doc:`mind_map`
    * - ``markdown_linker report``
@@ -79,7 +80,7 @@ I want to…
      - :doc:`configuration`
    * - know what gets added to a page
      - :doc:`concepts`
-   * - give pages a type, or stop the prompt
+   * - give pages a type, or require one
      - :doc:`types`
    * - update backlinks on every commit
      - :doc:`git_hook`
@@ -138,28 +139,22 @@ markdown_linker
      - :doc:`running`
    * - ``--tag-case``
      - :doc:`running`
-   * - ``--mindmap-page-loc``, ``--MINDMAP_PAGE_LOC``
+   * - ``--mindmap-page-loc``
      - :doc:`mind_map`
    * - ``--default-type``
      - :doc:`types`
-   * - ``--ignore-type-check`` / ``--no-ignore-type-check``
+   * - ``--type-check`` / ``--no-type-check``
      - :doc:`types`
    * - ``--dry-run``
      - :doc:`dry_run`
-   * - ``--wikijs-snippet``
-     - :doc:`mind_map`
-   * - ``--config``
-     - :doc:`configuration`
-   * - ``--del-config``
-     - :doc:`configuration`
    * - ``-q``, ``--quiet``
      - :doc:`running`
    * - ``-h``, ``--help``
      - :doc:`running`
 
 
-markdown_linker report / move / hook
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+markdown_linker config / snippet / report / move / hook
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 .. list-table::
    :header-rows: 1
@@ -167,6 +162,14 @@ markdown_linker report / move / hook
 
    * - Option
      - Defined in
+   * - ``config get KEY``, ``config set KEY=VALUE``, ``config unset KEY``,
+       ``config show``, ``--in-db``, ``--db``, ``-h``
+     - :doc:`configuration`
+   * - ``snippet``, ``-h``
+     - :doc:`mind_map`
+   * - removed flags: ``--config``, ``--del-config``, ``--wikijs-snippet``,
+       ``--MINDMAP_PAGE_LOC``, ``--ignore-type-check``
+     - :doc:`running` (Removed flags)
    * - ``report --db``, ``-h``
      - :doc:`maintenance`
    * - ``move OLD NEW``, ``--root``, ``--db``, ``--dry-run``, ``-q``, ``-h``
@@ -222,12 +225,15 @@ Settings (``.markdown_linker`` keys)
    * - ``PAGE_TYPES``
      - none
      - :ref:`cfg-page-types`
+   * - ``EXTRA_PAGE_TYPES``
+     - none
+     - :ref:`cfg-extra-page-types`
    * - ``DEFAULT_TYPE``
      - ``--default-type``
      - :ref:`cfg-default-type`
-   * - ``IGNORE_TYPE_CHECK``
-     - ``--ignore-type-check``
-     - :ref:`cfg-ignore-type-check`
+   * - ``TYPE_CHECK``
+     - ``--type-check``
+     - :ref:`cfg-type-check`
    * - ``MINDMAP_PAGE_LOC``
      - ``--mindmap-page-loc``
      - :ref:`cfg-mindmap`
@@ -237,7 +243,7 @@ Settings (``.markdown_linker`` keys)
 
 
 Precedence, first match wins: flag, ``.markdown_linker``, the database's
-``config`` table, the default.
+``config`` table, the default. Unknown keys are errors.
 
 Exit codes
 ----------

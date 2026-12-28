@@ -15,9 +15,9 @@ Example
 
 .. code-block:: bash
 
-   markdown_linker --config MINDMAP_PAGE_LOC=Mind_Map.md   # 1. turn it on
-   markdown_linker                                         # 2. writes /Mind_Map.md
-   markdown_linker --wikijs-snippet                        # 3. copy this output
+   markdown_linker config set MINDMAP_PAGE_LOC=Mind_Map.md  # 1. turn it on
+   markdown_linker                                          # 2. writes /Mind_Map.md
+   markdown_linker snippet                                  # 3. copy this output
 
 Paste the output of step 3 into Wiki.js under **Administration → Theme →
 Code Injection → Head HTML Injection** and click **Apply**. Open
@@ -31,17 +31,17 @@ Every option
    # .markdown_linker
    MINDMAP_PAGE_LOC: maps/mind-map.md
 
-   # or stored in the database
-   markdown_linker --config MINDMAP_PAGE_LOC=maps/mind-map.md
+   # same, written by the tool (or --in-db for the database)
+   markdown_linker config set MINDMAP_PAGE_LOC=maps/mind-map.md
 
    # or for one run
    markdown_linker --mindmap-page-loc maps/mind-map.md
 
    # turn it off
-   markdown_linker --del-config MINDMAP_PAGE_LOC
+   markdown_linker config unset MINDMAP_PAGE_LOC
 
    # print the viewer
-   markdown_linker --wikijs-snippet
+   markdown_linker snippet
 
 .. list-table::
    :header-rows: 1
@@ -51,17 +51,18 @@ Every option
      - Type
      - Default
      - Meaning
-   * - ``MINDMAP_PAGE_LOC``, ``--mindmap-page-loc``, ``--MINDMAP_PAGE_LOC``
+   * - ``MINDMAP_PAGE_LOC``, ``--mindmap-page-loc``
      - ``.md`` path from ``ROOT_DIR``
      - none
      - Where to write the page. Unset or empty: no page. ``..`` can't climb
        above the root; anything not ending in ``.md`` is an error. See
        :ref:`MINDMAP_PAGE_LOC <cfg-mindmap>`.
-   * - ``--wikijs-snippet``
-     - flag
-     - off
-     - Print the viewer (HTML + JS) to stdout and exit. Needs no database or
-       ``.markdown_linker``.
+   * - ``markdown_linker snippet``
+     - subcommand
+     -
+     - Print the viewer (HTML + JS) to stdout. Needs no database or
+       ``.markdown_linker``. Replaces ``--wikijs-snippet``.
+       ``-h`` / ``--help`` after ``snippet`` prints its help.
 
 Behaviour:
 

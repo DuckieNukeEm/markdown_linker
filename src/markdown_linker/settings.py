@@ -2,11 +2,13 @@
 defaults.
 
 ``locate`` finds the .markdown_linker file and the DB, ``load_settings``
-merges the sources for a run, and ``edit_config`` handles --config / --del-config.
+merges the sources for a run, ``edit_dotfile`` and ``edit_config`` back
+``config set`` / ``config unset``, and ``sources`` backs ``config show``.
 """
 
 from __future__ import annotations
 
+import difflib
 import json
 import logging
 import posixpath
@@ -33,9 +35,16 @@ TAG_CASE_KEY = "TAG_CASE"
 PAGE_TYPES_KEY = "PAGE_TYPES"
 MINDMAP_KEY = "MINDMAP_PAGE_LOC"
 DEFAULT_TYPE_KEY = "DEFAULT_TYPE"
-IGNORE_TYPE_CHECK_KEY = "IGNORE_TYPE_CHECK"
-RESERVED = frozenset({DB_KEY, OLD_DB_KEY, "LAST_UPDATE", "LAST_RUN"})
+EXTRA_PAGE_TYPES_KEY = "EXTRA_PAGE_TYPES"
+TYPE_CHECK_KEY = "TYPE_CHECK"
+WRITTEN_KEYS = frozenset({"LAST_UPDATE", "LAST_RUN"})  # markdown_linker's own
+RESERVED = frozenset({DB_KEY, OLD_DB_KEY, *WRITTEN_KEYS})
 _RENAMED = f"{OLD_DB_KEY} was renamed: use {DB_KEY} in {DOTFILE}"
+REPLACED = {
+    OLD_DB_KEY: _RENAMED,
+    "IGNORE_TYPE_CHECK": "IGNORE_TYPE_CHECK was replaced by TYPE_CHECK "
+    "(default false; TYPE_CHECK: true asks for or requires a type)",
+}
 DEFAULTS: dict[str, Any] = {
     TYPES_KEY: list(DEFAULT_BACKLINK_FILE_TYPES),
     CHANGE_ONLY_KEY: False,
@@ -43,20 +52,37 @@ DEFAULTS: dict[str, Any] = {
     PAGE_TYPES_KEY: list(DEFAULT_PAGE_TYPES),
     MINDMAP_KEY: None,
     DEFAULT_TYPE_KEY: None,
-    IGNORE_TYPE_CHECK_KEY: False,
+    EXTRA_PAGE_TYPES_KEY: [],
+    TYPE_CHECK_KEY: False,
 }
 _PATH_KEYS = (DB_KEY, ROOT_KEY)
+KNOWN_KEYS = frozenset({*DEFAULTS, ROOT_KEY})  # settable in either place
 
 HELP_TEXT = """\
 HOW IT WORKS
   Each run reads pages, records their links in a SQLite DB, and writes a
   "# Backlinks" section into every page that is linked to.
 
+COMMANDS
+  markdown_linker [run] [FILES] [flags]  one pass (flags above)
+  markdown_linker config get KEY         the value a run would use
+  markdown_linker config set KEY=VALUE ... [--in-db]
+                                         write .markdown_linker (or the DB)
+  markdown_linker config unset KEY ... [--in-db]
+  markdown_linker config show            every setting and where it's from
+  markdown_linker snippet                mind map viewer for Wiki.js Head HTML
+  markdown_linker report [--db DB]       broken links, unlinked pages,
+                                         case-twin tags, untyped pages
+  markdown_linker move OLD NEW [--dry-run]
+                                         move a page, rewrite links to it
+  FILES, --deleted, OLD and NEW take file paths or wiki paths (/notes/a.md).
+
 WHERE SETTINGS COME FROM  (first match wins)
   1. command-line flags        --root, --db, --types, --tag-case ...
   2. .markdown_linker          YAML file, found by walking up from the cwd
-  3. config table in the DB    set with --config / removed with --del-config
+  3. config table in the DB    config set --in-db / config unset --in-db
   4. built-in defaults
+  An unknown key in 2 or 3 is an error.
 
 .markdown_linker  (YAML mapping; relative paths resolve against its folder)
   SQLITE_DB_PATH: .git/backlinks.db      required
@@ -65,9 +91,10 @@ WHERE SETTINGS COME FROM  (first match wins)
   CHANGE_ONLY: false                     optional
   TAG_CASE: keep                         optional: keep, lower, upper, proper
   PAGE_TYPES: [note, quote, book, ...]   optional: allowed page types
+  EXTRA_PAGE_TYPES: [essay]              optional: added to PAGE_TYPES
   MINDMAP_PAGE_LOC: maps/mind-map.md     optional: no mind map page if unset
   DEFAULT_TYPE: note                     optional: type for untyped pages
-  IGNORE_TYPE_CHECK: false               optional: true skips the type check
+  TYPE_CHECK: false                      optional: true asks for a type
 
 TAG CASE
   Recases every tag, in the DB and in each page's front matter. A page is
@@ -79,15 +106,15 @@ PAGE TYPE
   trimmed and lowercased. Values not in PAGE_TYPES are stored as NULL with
   a warning. Default PAGE_TYPES:
 {DEFAULT_TYPES}
-  A page this run reads with no type is given one, before anything is
-  written (locked pages are skipped):
-    --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
-    --default-type TYPE / DEFAULT_TYPE        every untyped page gets TYPE
-    in a terminal                             you are asked, page by page
-                                              (Enter skips, q quits)
-    no terminal (hook, cron, piped)           the run stops, prints which
-                                              pages and why, and exits 3
-  --dry-run never asks; it lists the untyped pages.
+  A page this run reads with no type (locked pages are skipped):
+    --default-type TYPE / DEFAULT_TYPE    gets TYPE
+    else, --type-check / TYPE_CHECK: true
+      in a terminal                       you are asked, page by page
+                                          (Enter skips, q quits)
+      no terminal (hook, cron, piped)     the run stops before writing,
+                                          prints which pages, and exits 3
+    else (the default)                    stays untyped
+  --dry-run never asks; with the check on it lists the untyped pages.
 
 MIND MAP
   View mind_map: one row per edge, source -> target. Columns: source_id,
@@ -100,18 +127,7 @@ MIND MAP
   graph in one ```json block. The page is generated, so markdown_linker never
   reads it as a wiki page. Unset or deleted: the page stops being updated,
   but the file is not removed. To draw it, paste the output of
-  markdown_linker --wikijs-snippet into Wiki.js Head HTML (see the README).
-
-STORING SETTINGS IN THE DB
-  markdown_linker --config KEY=VALUE [KEY=VALUE ...]  values parsed as YAML
-  markdown_linker --del-config KEY [KEY ...]
-  Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
-
-OTHER COMMANDS
-  markdown_linker report [--db DB]
-      broken links, pages with no links, case-twin tags, untyped pages
-  markdown_linker move OLD NEW [--dry-run]
-      move a page and rewrite links to it
+  markdown_linker snippet into Wiki.js Head HTML (see the README).
 
 GIT PRE-COMMIT HOOK
   printf '#!/bin/sh\\nexec markdown_linker-hook\\n' > .git/hooks/pre-commit
@@ -122,7 +138,8 @@ GIT PRE-COMMIT HOOK
   Skip once: git commit --no-verify
 
 EXIT CODES
-  0 ok   1 settings error, or unstaged edits (hook)   2 duplicate page ids
+  0 ok   1 settings error, or unstaged edits (hook)
+  2 duplicate page ids, or a bad or removed flag
   3 pages have no type and no terminal to ask (or you quit the prompt)
 """.replace(
     "{DEFAULT_TYPES}",
@@ -159,27 +176,57 @@ def find_dotfile(start: Path) -> Optional[Path]:
     return None
 
 
-def load_dotfile(path: Path) -> dict[str, Any]:
-    """Read a .markdown_linker mapping; relative paths resolve against its
-    folder.
-
-    ROOT_DIR defaults to that folder.
-    """
+def read_dotfile(path: Path) -> dict[str, Any]:
+    """A .markdown_linker file as written (no paths resolved)."""
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise SettingsError(f"{path}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise SettingsError(f"{path}: must be a YAML mapping of KEY: value")
-    if OLD_DB_KEY in data:
+    return data
+
+
+def load_dotfile(path: Path) -> dict[str, Any]:
+    """Read a .markdown_linker mapping; relative paths resolve against its
+    folder.
+
+    ROOT_DIR defaults to that folder.
+    """
+    return _parse_dotfile(read_dotfile(path), path)
+
+
+def _parse_dotfile(raw: Mapping[str, Any], path: Path) -> dict[str, Any]:
+    if OLD_DB_KEY in raw:
         raise SettingsError(f"{path}: {_RENAMED}")
-    if not data.get(DB_KEY):
+    if not raw.get(DB_KEY):
         raise SettingsError(f"{path}: {DB_KEY} is required")
-    data.setdefault(ROOT_KEY, ".")
+    data = {ROOT_KEY: ".", **raw}
     for key in _PATH_KEYS:
         if data.get(key):
             data[key] = str(path.parent / Path(str(data[key])).expanduser())
     return data
+
+
+def check_keys(
+    keys: Iterable[str], where: str, allowed: Iterable[str], hint: str = ""
+) -> None:
+    """Every key is in ``allowed``; else name the closest valid key.
+
+    ``hint`` is appended, with ``{key}`` filled in.
+    """
+    allowed = sorted(allowed)
+    for key in keys:
+        if key in allowed:
+            continue
+        if key in REPLACED:
+            raise SettingsError(f"{where}: {REPLACED[key]}")
+        close = difflib.get_close_matches(key, allowed, n=1)
+        guess = f"; did you mean {close[0]}?" if close else "."
+        raise SettingsError(
+            f"{where}: unknown key {key!r}{guess} "
+            f"Valid keys: {', '.join(allowed)}{hint.format(key=key)}"
+        )
 
 
 def parse_assignments(items: Iterable[str]) -> dict[str, Any]:
@@ -219,13 +266,25 @@ def resolve(
     dotfile: Mapping[str, Any],
     db_config: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Merge the sources (``None`` CLI values are unset) and check types."""
+    """Merge the sources (``None`` CLI values are unset) and check keys and
+    types. LAST_UPDATE / LAST_RUN in ``db_config`` are ignored."""
+    check_keys(dotfile, DOTFILE, KNOWN_KEYS | {DB_KEY})
+    db_config = {k: v for k, v in db_config.items() if k not in WRITTEN_KEYS}
+    check_keys(
+        db_config,
+        "database config table",
+        KNOWN_KEYS,
+        hint="; remove it: markdown_linker config unset --in-db {key}",
+    )
     given = {k: v for k, v in cli.items() if v is not None}
     merged = {**DEFAULTS, **db_config, **dotfile, **given}
     merged[TYPES_KEY] = [t.lower() for t in _as_list(merged[TYPES_KEY])]
-    merged[PAGE_TYPES_KEY] = [
-        t.strip().lower() for t in _as_list(merged[PAGE_TYPES_KEY])
-    ]
+    merged[EXTRA_PAGE_TYPES_KEY] = _names(merged, EXTRA_PAGE_TYPES_KEY)
+    merged[PAGE_TYPES_KEY] = list(
+        dict.fromkeys(
+            _names(merged, PAGE_TYPES_KEY) + merged[EXTRA_PAGE_TYPES_KEY]
+        )
+    )
     if not isinstance(merged[CHANGE_ONLY_KEY], bool):
         raise SettingsError(f"{CHANGE_ONLY_KEY} must be true or false")
     merged[TAG_CASE_KEY] = str(merged[TAG_CASE_KEY]).strip().lower()
@@ -238,10 +297,18 @@ def resolve(
     return merged
 
 
+def _names(merged: Mapping[str, Any], key: str) -> list[str]:
+    """A name or a list of names, trimmed and lowercased."""
+    value = merged[key]
+    if not isinstance(value, (list, tuple, str)):
+        raise SettingsError(f"{key} must be a list of names, got {value!r}")
+    return [t.strip().lower() for t in _as_list(value)]
+
+
 def _check_type_settings(merged: dict[str, Any]) -> None:
-    """IGNORE_TYPE_CHECK is a bool; DEFAULT_TYPE is one of PAGE_TYPES."""
-    if not isinstance(merged[IGNORE_TYPE_CHECK_KEY], bool):
-        raise SettingsError(f"{IGNORE_TYPE_CHECK_KEY} must be true or false")
+    """TYPE_CHECK is a bool; DEFAULT_TYPE is one of PAGE_TYPES."""
+    if not isinstance(merged[TYPE_CHECK_KEY], bool):
+        raise SettingsError(f"{TYPE_CHECK_KEY} must be true or false")
     value = merged[DEFAULT_TYPE_KEY]
     default = str(value).strip().lower() if value not in (None, "") else None
     if default is not None and default not in merged[PAGE_TYPES_KEY]:
@@ -303,21 +370,27 @@ def load_settings(cli_values: dict, dotfile: dict, db_path: str) -> dict:
     return settings
 
 
+def _known(config: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in config.items() if k in KNOWN_KEYS}
+
+
 def edit_config(
     db_path: str, sets: dict, deletes: Sequence[str], dotfile: dict
 ) -> None:
-    """Apply --del-config, then --config, to the config table.
+    """``config set/unset --in-db``: delete, then set, in the config table.
 
     The new values get the same checks a run applies (``resolve``), against
-    the settings they will live with; a bad value stores nothing.
+    the settings they will live with; a bad value stores nothing. A stored
+    unknown key can be deleted, so a bad table can be fixed.
     """
     check_not_reserved([*sets, *deletes])
+    check_keys(sets, "config set", KNOWN_KEYS)
+    stored = read_db_config(db_path)
+    check_keys(deletes, "config unset", KNOWN_KEYS | set(stored))
+    kept = _known({k: v for k, v in stored.items() if k not in deletes})
+    resolve(sets, _known(dotfile), kept)  # SettingsError: nothing stored
     with SQLite(db_path) as database:
         page_db = PageDB(database)
-        kept = {
-            k: v for k, v in page_db.load_config().items() if k not in deletes
-        }
-        resolve(sets, dotfile, kept)  # raises SettingsError: nothing stored
         removed = page_db.delete_config(deletes)
         page_db.save_config(sets)
         page_db.commit()
@@ -329,3 +402,45 @@ def edit_config(
             log.warning(
                 "%s is also set in %s, which takes precedence", key, DOTFILE
             )
+
+
+def edit_dotfile(start: Path, sets: dict, deletes: Sequence[str]) -> Path:
+    """``config set/unset``: change the nearest .markdown_linker (or create
+    one in ``start``). The result must load and pass a run's checks, else
+    nothing is written. Comments in the file are lost (YAML round trip)."""
+    found = find_dotfile(start)
+    path = found or start / DOTFILE
+    raw = read_dotfile(path) if found else {}
+    allowed = KNOWN_KEYS | {DB_KEY}
+    check_keys(sets, "config set", allowed)
+    check_keys(deletes, "config unset", allowed | set(raw))
+    new = {k: v for k, v in raw.items() if k not in deletes}
+    new.update(sets)
+    parsed = _parse_dotfile(new, path)
+    resolve({}, parsed, _known(read_db_config(parsed[DB_KEY])))
+    text = path.read_text(encoding="utf-8") if found else ""
+    if any(line.lstrip().startswith("#") for line in text.splitlines()):
+        log.warning("%s: comments were not kept", path)
+    path.write_text(yaml.safe_dump(new, sort_keys=False), encoding="utf-8")
+    for key in deletes:
+        log.info("%s %s", "deleted" if key in raw else "not set:", key)
+    for key, value in sets.items():
+        log.info("stored %s = %r in %s", key, value, path)
+    return path
+
+
+def sources(
+    cli: Mapping[str, Any],
+    dotfile: Mapping[str, Any],
+    db_config: Mapping[str, Any],
+) -> dict[str, str]:
+    """{key: where its value comes from} for every setting a run uses."""
+    named = (
+        ("flag", {k for k, v in cli.items() if v is not None}),
+        (DOTFILE, set(dotfile)),
+        ("database", set(db_config)),
+    )
+    return {
+        key: next((name for name, keys in named if key in keys), "default")
+        for key in (DB_KEY, ROOT_KEY, *DEFAULTS)
+    }

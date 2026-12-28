@@ -1,4 +1,5 @@
-"""mdpage link: a ready-to-paste [Title](/wiki/path.md) for one page.
+"""mdpage link: a ready-to-paste [Title](/wiki/path.md) for one page,
+given as a file path or a wiki path.
 
 '/' is the wiki root: --root, else ROOT_DIR from the nearest .markdown_linker.
 """
@@ -10,6 +11,7 @@ from typing import Optional
 
 from markdown_linker.markdown import Page, format_link
 from markdown_linker.settings import ROOT_KEY, find_dotfile, load_dotfile
+from markdown_linker.utils import format_abs_path
 
 
 class LinkError(ValueError):
@@ -41,6 +43,8 @@ def link_for(md_file: Path, root: Optional[Path]) -> str:
             "no wiki root: pass --root or add a .markdown_linker file"
         )
     path = md_file.resolve()
+    if not path.is_file():  # not a file from here: try it as a wiki path
+        path = Path(format_abs_path(md_file.as_posix(), root))
     if path.suffix.lower() != ".md":
         raise LinkError(f"{md_file} is not a .md file")
     if not path.is_file():

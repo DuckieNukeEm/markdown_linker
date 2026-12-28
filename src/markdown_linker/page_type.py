@@ -42,8 +42,8 @@ class MissingTypeError(RuntimeError):
             f"run stopped, nothing was changed: {count} page(s) have no type "
             f"and there is no terminal to ask for one:{listed}\n"
             f'Fix: add "type: <one of {", ".join(self.page_types)}>" to each '
-            "page, or run with --default-type TYPE or --ignore-type-check "
-            "(or set DEFAULT_TYPE / IGNORE_TYPE_CHECK in .markdown_linker)."
+            "page, or run with --default-type TYPE or --no-type-check "
+            "(or set DEFAULT_TYPE, or TYPE_CHECK: false, in .markdown_linker)."
         )
 
 
@@ -112,16 +112,15 @@ def assign_types(
     page_types: Sequence[str],
     *,
     default: Optional[str] = None,
-    ignore: bool = False,
+    check: bool = True,
     ask: Optional[Ask] = None,
 ) -> list[Page]:
     """Give untyped pages a type; return the ones still untyped (skipped).
 
-    Order: ``ignore`` (no check), ``default`` (no prompt), ``ask`` (prompt
-    per page). With none of them, raise MissingTypeError listing the pages.
+    Order: ``default`` (every untyped page gets it), then, only with
+    ``check``, ``ask`` (prompt per page) or, with no ``ask``, raise
+    MissingTypeError listing the pages. Without ``check`` they stay untyped.
     """
-    if ignore:
-        return []
     missing = untyped(pages)
     if not missing:
         return []
@@ -129,6 +128,8 @@ def assign_types(
         for page in missing:
             page.set_type(default)
         return []
+    if not check:
+        return missing
     if ask is None:
         raise MissingTypeError([p.rel_path for p in missing], page_types)
     skipped: list[Page] = []
