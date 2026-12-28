@@ -1,11 +1,11 @@
-"""Tests for backlinks.sql.SQLite."""
+"""Tests for markdown_linker.sql.SQLite."""
 
 import sqlite3
 from pathlib import Path
 
 import pytest
 
-from backlinks.sql import SQLite
+from markdown_linker.sql import SQLite
 
 
 @pytest.fixture
@@ -141,6 +141,33 @@ def test_old_md_tracker_gains_type_column(tmp_path: Path) -> None:
     assert "edit_date" in columns(path, "md_tracker")
     assert row["unique_id"] == "a" and row["edit_date"] is None
     assert (row["unique_id"], row["type"]) == ("a", None)
+
+
+def test_old_mind_map_id_is_renamed(tmp_path: Path) -> None:
+    path = tmp_path / "old.db"
+    old, new = "backlinks-mind-map", "markdown_linker-mind-map"
+    with SQLite(path) as database:
+        database.update("md_tracker", {"unique_id": old, "file_path": "/m.md"})
+        database.update(
+            "linkage",
+            {
+                "source_id": "a",
+                "source_to_target_link": "/m.md",
+                "is_backlink": 0,
+                "target_id": old,
+            },
+        )
+        database.update("page_tag", {"page_id": old, "tag": "x"})
+        database.commit()
+    with SQLite(path) as database:
+        database.commit()
+    with sqlite3.connect(path) as conn:
+        ids = conn.execute(
+            "select unique_id from md_tracker union all"
+            " select target_id from linkage union all"
+            " select page_id from page_tag"
+        ).fetchall()
+    assert ids == [(new,)] * 3
 
 
 def test_old_mind_map_view_is_replaced(tmp_path: Path) -> None:

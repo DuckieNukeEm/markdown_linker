@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.dry_run import DryRunReport, render
-from backlinks.main import RunOptions, cli, run
-from backlinks.page_type import MissingTypeError
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.dry_run import DryRunReport, render
+from markdown_linker.main import RunOptions, cli, run
+from markdown_linker.page_type import MissingTypeError
+from markdown_linker.sql import PageDB, SQLite
 
 pytestmark = pytest.mark.type_check_on  # the real default: check is on
 
@@ -59,7 +59,7 @@ def run_cli(wiki: Path, *args: str) -> subprocess.CompletedProcess:
         [
             sys.executable,
             "-m",
-            "backlinks",
+            "markdown_linker",
             "--root",
             str(wiki),
             "--db",
@@ -192,7 +192,7 @@ def test_cli_flags_are_mutually_exclusive(wiki: Path) -> None:
 def test_cli_prompts_when_interactive(
     wiki: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("backlinks.main._interactive", lambda: True)
+    monkeypatch.setattr("markdown_linker.main._interactive", lambda: True)
     monkeypatch.setattr("builtins.input", lambda *a: "2")
     assert cli(["--root", str(wiki), "--db", str(db(wiki)), "-q"]) == 0
     assert "type: quote\n" in (wiki / "a.md").read_text()
@@ -203,7 +203,7 @@ def test_cli_quit_at_prompt_changes_nothing(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr("backlinks.main._interactive", lambda: True)
+    monkeypatch.setattr("markdown_linker.main._interactive", lambda: True)
     monkeypatch.setattr("builtins.input", lambda *a: "q")
     before = fingerprint(wiki)
     assert cli(["--root", str(wiki), "--db", str(db(wiki)), "-q"]) == 3

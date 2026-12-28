@@ -1,11 +1,11 @@
-"""Tests for backlinks.book.Book."""
+"""Tests for markdown_linker.book.Book."""
 
 from pathlib import Path
 
 import pytest
 
-from backlinks.book import Book, DuplicateIdError
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.book import Book, DuplicateIdError
+from markdown_linker.sql import PageDB, SQLite
 
 
 def page_text(

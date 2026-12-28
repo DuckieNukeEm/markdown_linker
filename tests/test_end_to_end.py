@@ -1,4 +1,4 @@
-"""End-to-end runs of backlinks.main.run against a temporary wiki."""
+"""End-to-end runs of markdown_linker.main.run against a temporary wiki."""
 
 import dataclasses
 import os
@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.book import DuplicateIdError
-from backlinks.main import RunOptions, cli, run, select_files
-from backlinks.mind_map import parse_page
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.book import DuplicateIdError
+from markdown_linker.main import RunOptions, cli, run, select_files
+from markdown_linker.mind_map import parse_page
+from markdown_linker.sql import PageDB, SQLite
 
 
 def page_text(
@@ -60,7 +60,7 @@ class Wiki:
 
 @pytest.fixture
 def wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Wiki:
-    monkeypatch.chdir(tmp_path)  # no stray .backlinks above the test
+    monkeypatch.chdir(tmp_path)  # no stray .markdown_linker above the test
     w = Wiki(tmp_path)
     w.write("/a.md", page_text("a", "Alpha", "See [Beta](/b.md).\n"))
     w.write("/b.md", page_text("b", "Beta", "Just text.\n"))
@@ -71,7 +71,7 @@ BETA_WITH_BACKLINK = page_text("b", "Beta", "Just text.\n") + (
     "\n# Backlinks\n\n- [Alpha](/a.md)\n"
 )
 
-# A page backlinks rewrites gets date: = the frozen clock (tests/conftest.py).
+# A page markdown_linker rewrites gets date: = the frozen clock (tests/conftest.py).
 BETA_REWRITTEN = BETA_WITH_BACKLINK.replace(
     "lock: false\n", "lock: false\ndate: 2026-12-27T15:04:05.123Z\n"
 )
@@ -534,7 +534,7 @@ def test_last_update_is_stamped_last(wiki: Wiki) -> None:
 
 
 # ---------------------------------------------------------------------------
-# --config / --del-config / .backlinks
+# --config / --del-config / .markdown_linker
 # ---------------------------------------------------------------------------
 
 
@@ -544,7 +544,7 @@ def db_args(wiki: Wiki) -> list[str]:
 
 def write_dotfile(wiki: Wiki, extra: str = "") -> None:
     text = f"SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n{extra}"
-    (wiki.root.parent / ".backlinks").write_text(text, encoding="utf-8")
+    (wiki.root.parent / ".markdown_linker").write_text(text, encoding="utf-8")
 
 
 def test_cli_config_stores_values_without_running(wiki: Wiki) -> None:
@@ -641,7 +641,7 @@ def test_help_lays_out_how_it_works(capsys: pytest.CaptureFixture) -> None:
     for heading in (
         "HOW IT WORKS",
         "WHERE SETTINGS COME FROM",
-        ".backlinks",
+        ".markdown_linker",
         "STORING SETTINGS IN THE DB",
         "GIT PRE-COMMIT HOOK",
         "EXIT CODES",
@@ -841,10 +841,10 @@ def test_cli_rejects_bad_mind_map_page(wiki: Wiki) -> None:
 def test_cli_prints_wikijs_snippet_without_a_database(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
-    monkeypatch.chdir(tmp_path)  # no .backlinks, no --db
+    monkeypatch.chdir(tmp_path)  # no .markdown_linker, no --db
     assert cli(["--wikijs-snippet"]) == 0
     out = capsys.readouterr().out
-    assert "backlinks_mind_map" in out and "<script>" in out
+    assert "markdown_linker_mind_map" in out and "<script>" in out
     assert list(tmp_path.iterdir()) == []  # no DB created
 
 
@@ -887,7 +887,7 @@ def test_locked_page_keeps_its_date(wiki: Wiki) -> None:
 
 
 def test_real_clock_is_utc(monkeypatch: pytest.MonkeyPatch) -> None:
-    import backlinks.main
+    import markdown_linker.main
 
     monkeypatch.undo()  # drop the frozen clock from conftest.py
-    assert backlinks.main._now().utcoffset().total_seconds() == 0
+    assert markdown_linker.main._now().utcoffset().total_seconds() == 0

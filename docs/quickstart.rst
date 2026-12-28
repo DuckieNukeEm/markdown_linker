@@ -1,65 +1,89 @@
 Quick start
 ===========
 
-Install
--------
+From nothing to a cross-linked wiki with a commit hook, in six steps. Each
+step links to the page with every detail.
 
-From the repository:
+1. Install
+----------
 
 .. code-block:: bash
 
-   ./install.sh
+   git clone https://github.com/DuckieNukeEm/markdown_linker
+   cd markdown_linker
+   ./install.sh           # or: ./install.sh --dev   (adds pytest, black, ...)
 
-That makes ``.venv`` and puts ``backlinks`` and ``backlinks-hook`` in
-``.venv/bin``. Add ``--dev`` for the test and lint tools.
+This makes ``.venv`` with three commands in ``.venv/bin``:
+``markdown_linker``, ``markdown_linker-hook`` and ``mdpage``. Needs Python
+3.10 or newer. ``VENV=~/venvs/wiki ./install.sh`` installs elsewhere.
 
-Point it at your wiki
----------------------
+2. Point it at the wiki
+-----------------------
 
-Create a file called ``.backlinks`` in the folder you run commands from (or
-any folder above it). It is YAML and needs one line: where to keep the
-database.
+In the wiki's root folder, create ``.markdown_linker``:
 
 .. code-block:: yaml
 
    SQLITE_DB_PATH: .git/backlinks.db
    ROOT_DIR: .
 
-``ROOT_DIR`` is the wiki root, the folder that ``/`` means in a link like
-``[Beta](/beta.md)``. It defaults to the folder ``.backlinks`` is in. Keeping
-the database under ``.git`` keeps it out of your commits.
+* ``SQLITE_DB_PATH`` is required. Under ``.git`` keeps it out of commits.
+* ``ROOT_DIR`` is the folder ``/`` means in a link. It defaults to this
+  file's folder.
 
-Look before you leap
---------------------
+Commands find this file by walking up from the current folder.
+Every key: :doc:`configuration`.
 
-The first run edits almost every page, because each page gets ``id``,
-``backlink``, ``lock`` and ``type`` lines. See what it would do first:
+3. Preview
+----------
 
-.. code-block:: bash
-
-   backlinks --validate-database --dry-run
-
-``--validate-database`` means "every page, and clean up anything stale".
-``--dry-run`` writes nothing and prints a report. :doc:`dry_run` explains how
-to read it.
-
-Run it
-------
+The first run touches almost every page: each gets ``id``, ``backlink``,
+``lock``, ``type`` and ``date`` lines. Look first:
 
 .. code-block:: bash
 
-   backlinks --validate-database
+   markdown_linker --validate-database --dry-run
 
-If some pages have no ``type:`` you will be asked for one, page by page. To
-give them all the same type instead, add ``--default-type note``. See
-:doc:`types`.
+Nothing is written. How to read the report: :doc:`dry_run`.
 
-After that, plain ``backlinks`` re-reads every page, and ``backlinks
-some/page.md`` reads one. Most people then install the :doc:`git_hook` and
-stop running it by hand.
+4. Run it
+---------
+
+.. code-block:: bash
+
+   markdown_linker --validate-database --default-type note
+
+``--default-type note`` gives every untyped page ``type: note``. Leave it
+out to be asked page by page (:doc:`types`). The run ends with a summary,
+here for a two-page wiki:
+
+.. code-block:: text
+
+   INFO markdown_linker.main: updated 2 page(s): +1 backlinks, -0 removed, 2 re-typed, 0 skipped
+
+Every flag: :doc:`running`.
+
+5. Install the hook
+-------------------
+
+.. code-block:: bash
+
+   printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
+   chmod +x .git/hooks/pre-commit
+
+From now on every commit updates backlinks for the pages it touches. Add
+``DEFAULT_TYPE: note`` to ``.markdown_linker`` so untyped pages don't block
+commits. Details: :doc:`git_hook`.
+
+6. Optional extras
+------------------
+
+* A graph of the wiki in Wiki.js: :doc:`mind_map`.
+* New pages from templates, search, links: :doc:`mdpage`.
+* Broken links and orphan pages, and moving pages safely: :doc:`maintenance`.
 
 .. note::
 
-   Page arguments are wiki paths, measured from ``ROOT_DIR``:
-   ``backlinks /SlipBox/luck.md``. A path like ``Wiki/SlipBox/luck.md`` is
-   *not* read relative to your current folder.
+   Page arguments are wiki paths from ``ROOT_DIR``:
+   ``markdown_linker /SlipBox/luck.md``. A path like
+   ``Wiki/SlipBox/luck.md`` is *not* read relative to the current folder.

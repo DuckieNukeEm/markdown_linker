@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install markdown_linker into a virtual environment and expose `backlinks`.
+# Install markdown_linker into a virtual environment and expose `markdown_linker`.
 #
 #   ./install.sh           install into ./.venv
 #   ./install.sh --dev     also install test/lint tools (pytest, black, ...)
@@ -21,5 +21,5 @@ fi
 "$VENV/bin/python" -m pip install --quiet --upgrade pip
 "$VENV/bin/python" -m pip install --quiet --editable ".$EXTRAS"
 
-echo "installed: $VENV/bin/backlinks"
-echo "run:       $VENV/bin/backlinks --help"
+echo "installed: $VENV/bin/markdown_linker"
+echo "run:       $VENV/bin/markdown_linker --help"

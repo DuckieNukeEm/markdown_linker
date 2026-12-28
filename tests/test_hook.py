@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.hook import main
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.hook import main
+from markdown_linker.sql import PageDB, SQLite
 
 BETA_BACKLINK = "- [Alpha](/a.md)\n"
 
@@ -59,7 +59,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
     git(path, "config", "user.email", "t@example.com")
     git(path, "config", "user.name", "t")
     r = Repo(path)
-    r.write(".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\n")
+    r.write(".markdown_linker", "SQLITE_DB_PATH: .git/backlinks.db\n")
     r.write("a.md", page("a", "Alpha", "See [Beta](/b.md).\n"))
     r.write("b.md", page("b", "Beta", "Just text.\n"))
     git(path, "add", "a.md", "b.md")
@@ -116,7 +116,7 @@ def test_duplicate_ids_abort(repo: Repo) -> None:
 
 
 def test_missing_dotfile_fails(repo: Repo) -> None:
-    (repo.path / ".backlinks").unlink()
+    (repo.path / ".markdown_linker").unlink()
     assert main([]) == 1
 
 
@@ -128,7 +128,8 @@ def test_help_explains_setup(capsys: pytest.CaptureFixture) -> None:
 
 def test_tag_case_from_dotfile(repo: Repo) -> None:
     repo.write(
-        ".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\nTAG_CASE: upper\n"
+        ".markdown_linker",
+        "SQLITE_DB_PATH: .git/backlinks.db\nTAG_CASE: upper\n",
     )
     assert main([]) == 0
     assert "tags: T\n" in repo.read("a.md")
@@ -138,11 +139,11 @@ def test_tag_case_from_dotfile(repo: Repo) -> None:
 
 def test_mind_map_page_is_written_and_staged(repo: Repo) -> None:
     repo.write(
-        ".backlinks",
+        ".markdown_linker",
         "SQLITE_DB_PATH: .git/backlinks.db\nMINDMAP_PAGE_LOC: mind-map.md\n",
     )
     assert main([]) == 0
-    assert "backlinks_mind_map" in repo.read("mind-map.md")
+    assert "markdown_linker_mind_map" in repo.read("mind-map.md")
     assert repo.staged() == {"a.md", "b.md", "mind-map.md"}
 
 
@@ -162,7 +163,8 @@ def test_untyped_page_blocks_commit_with_reason(
 @pytest.mark.type_check_on
 def test_default_type_setting_lets_commit_through(repo: Repo) -> None:
     repo.write(
-        ".backlinks", "SQLITE_DB_PATH: .git/backlinks.db\nDEFAULT_TYPE: note\n"
+        ".markdown_linker",
+        "SQLITE_DB_PATH: .git/backlinks.db\nDEFAULT_TYPE: note\n",
     )
     assert main([]) == 0
     assert "type: note\n" in repo.read("a.md")

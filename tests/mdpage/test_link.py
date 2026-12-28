@@ -59,7 +59,7 @@ def link(capsys, *args: str) -> tuple[int, str, str]:
 
 
 def test_link_uses_title_and_dotfile_root(wiki: Path, capsys) -> None:
-    (wiki / ".backlinks").write_text("SQLITE_DB_PATH: w.db\n")
+    (wiki / ".markdown_linker").write_text("SQLITE_DB_PATH: w.db\n")
     assert link(capsys, str(wiki / "SlipBox" / "luck.md")) == (
         0,
         LUCK + "\n",

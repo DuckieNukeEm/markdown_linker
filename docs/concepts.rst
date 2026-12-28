@@ -1,21 +1,82 @@
-How it thinks about your wiki
+Pages, links and front matter
 =============================
 
-Pages and links
----------------
+What ``markdown_linker`` reads in a page, and what it writes. The parsing is
+in ``src/markdown_linker/markdown/markdown.py`` (``Page``) and
+``src/markdown_linker/yaml/yaml.py`` (front matter).
 
-A *page* is one ``.md`` file under ``ROOT_DIR``. A *link* is markdown's
-``[title](path)``. Paths start with ``/``, meaning the wiki root, the way
-Wiki.js writes them: ``[Beta](/notes/beta.md)``.
+Example
+-------
 
-Only links to other pages in the wiki matter. Web links are recorded but
-never produce a backlink. Links inside code blocks and inline code are
-ignored.
+``alpha.md`` before a run:
+
+.. code-block:: markdown
+
+   ---
+   title: Alpha
+   tags: writing, luck
+   ---
+   See [Beta](/notes/beta.md) and [the docs](https://example.com).
+
+   ```
+   [not a link](/ignored.md)
+   ```
+
+After a run with ``--default-type note``, every key the tool needs has been
+added, and ``beta.md`` has a backlink to Alpha:
+
+.. code-block:: markdown
+
+   ---
+   title: Alpha
+   tags: writing, luck
+   id: e88250b2c1a34f0c8f1e5c2f7a9d6b40
+   backlink: true
+   lock: false
+   type: note
+   date: 2026-12-27T17:00:56.397Z
+   ---
+   See [Beta](/notes/beta.md) and [the docs](https://example.com).
+   ...
+
+Words
+-----
+
+Page
+   One ``.md`` file under ``ROOT_DIR`` (``.html`` too, if ``--types``
+   includes it). Hidden folders are skipped.
+Wiki path
+   A page's path from the wiki root, starting with ``/``:
+   ``/notes/beta.md``. Links, the database, ``FILES`` arguments and
+   ``--deleted`` all use wiki paths.
+Link
+   Markdown's ``[text](target)``. A target with spaces is written
+   ``[text](</a b.md>)``.
+Backlink
+   A line in page B's ``# Backlinks`` section, pointing at page A, because A
+   links to B.
+
+Links
+-----
+
+========================================  ==================================
+Link in the page                          Result
+========================================  ==================================
+``[Beta](/notes/beta.md)``                link to ``/notes/beta.md``; Beta
+                                          gets a backlink
+``[Beta](/notes/beta.md#intro)``          same page; the ``#anchor`` is kept
+                                          in the database
+``[Beta](</notes/my beta.md>)``           link to ``/notes/my beta.md``
+``[Docs](https://example.com)``           recorded, never a backlink
+``[x](/missing.md)``                      recorded as broken; listed by
+                                          ``markdown_linker report``
+anything in a code block or inline code   ignored
+========================================  ==================================
 
 The backlinks section
 ---------------------
 
-If page A links to page B, B gets a line under ``# Backlinks``:
+If page A links to page B, B gets:
 
 .. code-block:: markdown
 
@@ -23,63 +84,93 @@ If page A links to page B, B gets a line under ``# Backlinks``:
 
    - [Alpha](/alpha.md)
 
-That section is the only part of a page's body the tool writes. It runs from
-the ``# Backlinks`` heading to the next top-level heading or the end of the
-file. Entries are sorted by title. When the last link to a page goes away,
-the section goes too. A backlink to a page that no longer exists is dropped.
+Rules:
+
+* It is the only part of a page's body the tool writes.
+* It runs from the ``# Backlinks`` heading to the next top-level ``#``
+  heading or the end of the file.
+* Entries are sorted by the linking page's title, and use its current
+  title.
+* When the last link to a page goes away, the section goes too.
+* A page with ``backlink: false`` never has one (an existing one is
+  removed).
 
 Front matter
 ------------
 
-The block between the ``---`` lines at the top of a page. The tool reads it
-and adds what is missing. Lines it already has are written back exactly as
-you wrote them.
+The YAML block between the ``---`` lines at the top of a page. Missing keys
+are added; keys already there are written back exactly as you wrote them.
 
-``id``
-   A random 32-character id, added once and never changed. The database
-   tracks pages by id, not by path. Two pages with the same id stop the run
-   before anything changes (exit code 2). This happens when you copy a page
-   to start a new one; delete the copied ``id:`` line.
+.. list-table::
+   :header-rows: 1
+   :widths: 14 18 18 50
 
-   Moving a page does not fix links to it in other pages' text. Those still
-   point at the old path until you edit them.
+   * - Key
+     - Type
+     - Added by the tool
+     - Meaning
+   * - ``title``
+     - string
+     - no
+     - Link text in other pages' backlinks sections. Without it, the file
+       name is used.
+   * - ``tags``
+     - comma-separated string
+     - no
+     - Stored per page; drawn in the :doc:`mind_map`; recased by
+       :ref:`TAG_CASE <cfg-tag-case>`.
+   * - ``id``
+     - 32 hex characters
+     - yes, once
+     - The database tracks pages by id, not path. Never change it. Two pages
+       with the same id stop the run (exit 2); delete the ``id:`` line from
+       the copy.
+   * - ``backlink``
+     - bool
+     - yes, ``true``
+     - ``false``: never give this page a backlinks section.
+   * - ``lock``
+     - bool
+     - yes, ``false``
+     - ``true``: never write this file. Its links still count. A locked page
+       missing ``id``, ``backlink`` or ``lock`` is skipped with a warning.
+   * - ``type``
+     - one of ``PAGE_TYPES``
+     - when a type is chosen
+     - What kind of page it is. See :doc:`types`.
+   * - ``date``
+     - ISO time, UTC
+     - set on every write
+     - When the page was last saved. Wiki.js writes it too. Drives the date
+       filter in the :doc:`mind_map`.
 
-``backlink``
-   ``false`` means "never give this page a backlinks section". Any section it
-   has is removed. Default ``true``.
+Other keys (``description``, ``published``, ``editor``, ``dateCreated``…)
+are kept untouched. A page with no front matter at all gets a block with
+the keys above.
 
-``lock``
-   ``true`` means "never write this file". The page's links are still
-   recorded. A locked page that is missing ``id``, ``backlink`` or ``lock``
-   is skipped with a warning, because it can't be fixed without writing it.
-   Default ``false``.
+A page whose front matter isn't valid YAML is skipped, with one warning
+naming the file and a count at the end of the run. The usual cause is a
+missing space after a colon: ``id:30a8...`` instead of ``id: 30a8...``.
 
-``type``
-   What kind of page it is: ``note``, ``quote``, ``book``... See
-   :doc:`types`.
+Moving and deleting pages
+-------------------------
 
-``tags``
-   Comma-separated, as Wiki.js writes them. Stored per page in the database
-   and drawn in the :doc:`mind_map`. ``TAG_CASE`` can recase them (see
-   :doc:`configuration`).
+* **Moving:** use ``markdown_linker move OLD NEW`` (:doc:`maintenance`). It
+  rewrites links in other pages too. Moving the file by hand leaves those
+  links pointing at the old path.
+* **Deleting:** pass the old path with ``--deleted``, run with
+  ``--validate-database``, or commit the deletion with the
+  :doc:`git_hook`. The page's links and the backlinks it gave other pages
+  are removed.
 
-A page whose front matter is not valid YAML is skipped with a warning naming
-the file. The usual cause is a missing space after a colon, as in
-``id:30a8...`` instead of ``id: 30a8...``.
+Python
+------
 
-What gets written, and when
----------------------------
+.. code-block:: python
 
-A file is only written if something in it changes. When it is, its ``date:``
-is set to the time of the run, the same as a save in Wiki.js. The run decides which
-pages to read:
+   from markdown_linker.markdown import Page
 
-* ``backlinks`` reads every page.
-* ``backlinks /a.md /b.md`` reads just those, plus any page it has to add a
-  backlink to.
-* ``--change-only`` reads pages modified since the last run.
-* ``--validate-database`` reads every page and also forgets pages that are
-  no longer on disk.
-
-Deleted or moved pages: pass the old paths with ``--deleted``, or let
-``--validate-database`` find them. The :doc:`git_hook` does this for you.
+   page = Page.load("/notes/beta.md", "/srv/wiki")  # (path, ROOT_DIR)
+   page.front_matter["title"]   # 'Beta'
+   page.links                   # {target: link text} for links in the body
+   page.backlinks               # {source path: title} from # Backlinks

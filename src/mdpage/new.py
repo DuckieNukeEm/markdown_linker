@@ -2,7 +2,7 @@
 
 Every page gets the same front matter; only the body depends on ``type``
 (``templates/<type>.md``, else ``templates/default.md``). Front matter is
-rendered by backlinks' own ``dict_to_yaml``, so backlinks never has to
+rendered by markdown_linker's own ``dict_to_yaml``, so markdown_linker never has to
 rewrite a page made here.
 """
 
@@ -19,8 +19,8 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Optional
 
-from backlinks.settings import PAGE_TYPES_KEY, find_dotfile, load_dotfile
-from backlinks.yaml import DEFAULT_PAGE_TYPES, dict_to_yaml, wikijs_time
+from markdown_linker.settings import PAGE_TYPES_KEY, find_dotfile, load_dotfile
+from markdown_linker.yaml import DEFAULT_PAGE_TYPES, dict_to_yaml, wikijs_time
 
 BODY_TEMPLATES = ("quote", "recipe")  # other types use default.md
 DEFAULT_CITATION = "AMA"
@@ -62,7 +62,7 @@ def target_path(location: Path, title: Optional[str]) -> Path:
 
 
 def allowed_types(start: Path) -> tuple[str, ...]:
-    """Default page types plus PAGE_TYPES from the nearest .backlinks."""
+    """Default page types plus PAGE_TYPES from the nearest .markdown_linker."""
     found = find_dotfile(start.resolve())
     extra = load_dotfile(found).get(PAGE_TYPES_KEY, []) if found else []
     extra = extra if isinstance(extra, list) else [extra]

@@ -1,12 +1,12 @@
-"""mdpage search: title and tags from the backlinks database, body from files."""
+"""mdpage search: title and tags from the markdown_linker database, body from files."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from backlinks.main import RunOptions, run
-from backlinks.mind_map import build_graph, render_page
+from markdown_linker.main import RunOptions, run
+from markdown_linker.mind_map import build_graph, render_page
 from mdpage.cli import main
 
 
@@ -28,12 +28,12 @@ class Wiki:
         self.base = tmp_path
         self.root = tmp_path / "wiki"
         self.db = tmp_path / "wiki.db"
-        (tmp_path / ".backlinks").write_text(
+        (tmp_path / ".markdown_linker").write_text(
             "SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n", encoding="utf-8"
         )
 
     def index(self) -> None:
-        """Fill the database the way a real backlinks run does."""
+        """Fill the database the way a real markdown_linker run does."""
         options = RunOptions(validate_database=True, ignore_type_check=True)
         run(str(self.root), str(self.db), options)
 
@@ -184,14 +184,14 @@ def test_missing_database_file_is_an_error_and_not_created(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    (tmp_path / ".backlinks").write_text("SQLITE_DB_PATH: gone.db\n")
+    (tmp_path / ".markdown_linker").write_text("SQLITE_DB_PATH: gone.db\n")
     assert main(["search", ".", "luck"]) == 1
-    assert "run backlinks first" in capsys.readouterr().err
+    assert "run markdown_linker first" in capsys.readouterr().err
     assert not (tmp_path / "gone.db").exists()
 
 
 def test_db_flag_overrides_dotfile(wiki: Wiki, capsys) -> None:
-    (wiki.base / ".backlinks").write_text(
+    (wiki.base / ".markdown_linker").write_text(
         "SQLITE_DB_PATH: gone.db\nROOT_DIR: wiki\n"
     )
     assert search(capsys, "wiki", "luck", "--db", str(wiki.db)) == (

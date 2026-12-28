@@ -24,8 +24,8 @@ dev = ["pytest", "pytest-cov", "black==25.11.0", "isort", "flake8"]
 docs = ["sphinx>=8,<10"]
 
 [project.scripts]
-backlinks = "backlinks.main:cli"
-backlinks-hook = "backlinks.hook:main"
+markdown_linker = "markdown_linker.main:cli"
+markdown_linker-hook = "markdown_linker.hook:main"
 mdpage = "mdpage.cli:main"
 
 [project.urls]
@@ -34,11 +34,10 @@ Issues = "https://github.com/DuckieNukeEm/markdown_linker/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["backlinks*", "mdpage*"]
-exclude = ["backlinks.bck*"]
+include = ["markdown_linker*", "mdpage*"]
 
 [tool.setuptools.package-data]
-backlinks = ["mind_map/*.html"]
+markdown_linker = ["mind_map/*.html"]
 mdpage = ["templates/*.md"]
 
 [tool.pytest.ini_options]

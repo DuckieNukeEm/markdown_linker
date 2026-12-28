@@ -1,7 +1,7 @@
 # markdown_linker
 This is a small python package that allows metadata to be collected from a collection of markdown documents, provides backlinking capabilities, and more
 
-`backlinks` cross-links a wiki of markdown files (Wiki.js style). Every page
+`markdown_linker` cross-links a wiki of markdown files (Wiki.js style). Every page
 that another page links to gets a `# Backlinks` section listing those pages,
 and link state is kept in a SQLite database so later runs only change what
 changed.
@@ -15,13 +15,13 @@ A second command, `mdpage`, starts new pages from a template and opens them in
 finds pages (`mdpage search`) and prints links to them (`mdpage link`). See
 `docs/mdpage.rst`.
 
-Maintenance: `backlinks report` lists broken links, unlinked pages, case-twin
-tags and untyped pages; `backlinks move OLD NEW` moves a page and rewrites
+Maintenance: `markdown_linker report` lists broken links, unlinked pages, case-twin
+tags and untyped pages; `markdown_linker move OLD NEW` moves a page and rewrites
 links to it. See `docs/maintenance.rst`.
 
 ## Install
 
-Requires Python 3.9+. Installs the `backlinks` command.
+Requires Python 3.9+. Installs the `markdown_linker` command.
 
 ```bash
 pip install git+https://github.com/DuckieNukeEm/markdown_linker.git  # from GitHub
@@ -32,7 +32,7 @@ pip install -e ".[dev]"                                              # editable 
 Or let the helper script create a `.venv` for you:
 
 ```bash
-./install.sh          # .venv with the `backlinks` command
+./install.sh          # .venv with the `markdown_linker` command
 ./install.sh --dev    # also pytest, black, isort, flake8
 ```
 
@@ -42,7 +42,7 @@ Or let the helper script create a `.venv` for you:
 .venv/bin/backlinks [FILES ...] [--root WIKI_ROOT] [--db /path/wiki.db] [options]
 ```
 
-`--root` and `--db` can be left out when a `.backlinks` file or the database's
+`--root` and `--db` can be left out when a `.markdown_linker` file or the database's
 `config` table supplies them (see [How it works](#how-it-works)).
 
 | Option | Meaning |
@@ -64,7 +64,7 @@ Or let the helper script create a `.venv` for you:
 | `--del-config KEY ...` | Delete settings from the `config` table, then exit. |
 | `-q` | Only report problems. |
 
-**Page types.** Every page a run reads must have a `type:` from `PAGE_TYPES`. In a terminal, you're asked for each untyped page (Enter skips it, `q` quits without changing anything). With no terminal (the git hook, cron, piped input) and neither option above set, the run stops before changing anything, prints which pages have no type and how to fix it, and exits 3. That blocks the commit when it happens in the hook. Set `DEFAULT_TYPE` or `IGNORE_TYPE_CHECK` in `.backlinks` if the hook should get through.
+**Page types.** Every page a run reads must have a `type:` from `PAGE_TYPES`. In a terminal, you're asked for each untyped page (Enter skips it, `q` quits without changing anything). With no terminal (the git hook, cron, piped input) and neither option above set, the run stops before changing anything, prints which pages have no type and how to fix it, and exits 3. That blocks the commit when it happens in the hook. Set `DEFAULT_TYPE` or `IGNORE_TYPE_CHECK` in `.markdown_linker` if the hook should get through.
 
 Try `--dry-run` first: on the first run every page missing `id`, `backlink`
 or `lock` in its front matter gets them added.
@@ -73,7 +73,7 @@ Each run records its inputs under `LAST_RUN` in the `config` table.
 
 ## How it works
 
-`backlinks --help` and `backlinks-hook --help` print the same text.
+`markdown_linker --help` and `markdown_linker-hook --help` print the same text.
 
 ```text
 HOW IT WORKS
@@ -82,12 +82,12 @@ HOW IT WORKS
 
 WHERE SETTINGS COME FROM  (first match wins)
   1. command-line flags        --root, --db, --types, --tag-case ...
-  2. .backlinks                YAML file, found by walking up from the cwd
+  2. .markdown_linker          YAML file, found by walking up from the cwd
   3. config table in the DB    set with --config / removed with --del-config
   4. built-in defaults
 
-.backlinks  (YAML mapping; relative paths resolve against its folder)
-  SQLITE_DB_PATH: .git/backlinks.db    required
+.markdown_linker  (YAML mapping; relative paths resolve against its folder)
+  SQLITE_DB_PATH: .git/backlinks.db      required
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
@@ -105,8 +105,9 @@ TAG CASE
 PAGE TYPE
   "type:" in front matter (note, quote, ...) is stored in md_tracker.type,
   trimmed and lowercased. Values not in PAGE_TYPES are stored as NULL with
-  a warning. Default PAGE_TYPES: note, quote, book, landing, recipe, idea,
-  plan, connection, howto.
+  a warning. Default PAGE_TYPES:
+    note, quote, book, landing, recipe, idea, plan, connection, howto,
+    chapter
   A page this run reads with no type is given one, before anything is
   written (locked pages are skipped):
     --ignore-type-check / IGNORE_TYPE_CHECK   no check at all
@@ -125,22 +126,28 @@ MIND MAP
   target_* columns are NULL).
   With MINDMAP_PAGE_LOC set (a .md path relative to ROOT_DIR), every run
   rewrites that page, only if it changed, as a Wiki.js page holding the
-  graph in one ```json block. The page is generated, so backlinks never
+  graph in one ```json block. The page is generated, so markdown_linker never
   reads it as a wiki page. Unset or deleted: the page stops being updated,
   but the file is not removed. To draw it, paste the output of
-  backlinks --wikijs-snippet into Wiki.js Head HTML (see the README).
+  markdown_linker --wikijs-snippet into Wiki.js Head HTML (see the README).
 
 STORING SETTINGS IN THE DB
-  backlinks --config KEY=VALUE [KEY=VALUE ...]   values parsed as YAML
-  backlinks --del-config KEY [KEY ...]
+  markdown_linker --config KEY=VALUE [KEY=VALUE ...]  values parsed as YAML
+  markdown_linker --del-config KEY [KEY ...]
   Neither runs a pass. SQLITE_DB_PATH, LAST_UPDATE and LAST_RUN are reserved.
 
+OTHER COMMANDS
+  markdown_linker report [--db DB]
+      broken links, pages with no links, case-twin tags, untyped pages
+  markdown_linker move OLD NEW [--dry-run]
+      move a page and rewrite links to it
+
 GIT PRE-COMMIT HOOK
-  printf '#!/bin/sh\nexec backlinks-hook\n' > .git/hooks/pre-commit
+  printf '#!/bin/sh\nexec markdown_linker-hook\n' > .git/hooks/pre-commit
   chmod +x .git/hooks/pre-commit
   On commit: processes staged pages (deletes and renames included), stages the
   pages it rewrote, and aborts if one of those has unstaged edits.
-  Seed a new DB first: backlinks --validate-database
+  Seed a new DB first: markdown_linker --validate-database
   Skip once: git commit --no-verify
 
 EXIT CODES
@@ -178,18 +185,18 @@ A backlinks section looks like this and is kept sorted by title:
 ## Mind map in Wiki.js
 
 1. Choose where the page goes, relative to the wiki root:
-   `backlinks --config MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
-   `MINDMAP_PAGE_LOC: maps/mind-map.md` in `.backlinks`. From then on every run (and
+   `markdown_linker --config MINDMAP_PAGE_LOC=maps/mind-map.md`, or put
+   `MINDMAP_PAGE_LOC: maps/mind-map.md` in `.markdown_linker`. From then on every run (and
    the hook, which stages it) rewrites that page whenever the graph changes. To stop,
-   use `backlinks --del-config MINDMAP_PAGE_LOC`. The file is left in place; delete
+   use `markdown_linker --del-config MINDMAP_PAGE_LOC`. The file is left in place; delete
    it yourself.
 2. The page has Wiki.js front matter (`title: Mind Map`) and one ```` ```json ````
-   block: `{"backlinks_mind_map": 1, "nodes": [...], "edges": [...]}`.
+   block: `{"markdown_linker_mind_map": 1, "nodes": [...], "edges": [...]}`.
    - Page nodes: `id`, `title`, `type`, `path` (the Wiki.js URL).
    - Tag nodes: id `tag:<tag>`, so a tag never clashes with a page id.
    - Edges: `from`, `to`, `kind` (`linked` or `tag`).
    - Links to untracked pages are left out.
-3. Run `backlinks --wikijs-snippet` and paste its output into Wiki.js under
+3. Run `markdown_linker --wikijs-snippet` and paste its output into Wiki.js under
    **Administration → Theme → Code Injection → Head HTML Injection**, then **Apply**.
    You do this once; the viewer then redraws the page from the current JSON on every
    visit. Page bodies can't do this themselves, because Wiki.js strips `<script>` from
@@ -221,19 +228,19 @@ A backlinks section looks like this and is kept sorted by title:
    - **Double-click** a page to open it.
    - **Updated:** pick after or before a day with the slider or the date box, then
      choose **Dim** or **Hide**. ✕ clears it. This uses each page's front-matter
-     `date:`. Run `backlinks --validate-database` once after upgrading so the
+     `date:`. Run `markdown_linker --validate-database` once after upgrading so the
      dates are stored.
 
 ## Code map
 
-All code is in `src/backlinks/`. Read `main.run` first, since it calls everything else
+All code is in `src/markdown_linker/`. Read `main.run` first, since it calls everything else
 in order.
 
 | Module | What it does |
 |---|---|
-| `main.py` | `run()` (the pipeline below), `RunOptions`, the `backlinks` CLI. |
-| `settings.py` | Where settings come from: `.backlinks`, the `config` table, defaults. Also `--config` / `--del-config`. |
-| `hook.py` | `backlinks-hook`: the git pre-commit hook. |
+| `main.py` | `run()` (the pipeline below), `RunOptions`, the `markdown_linker` CLI. |
+| `settings.py` | Where settings come from: `.markdown_linker`, the `config` table, defaults. Also `--config` / `--del-config`. |
+| `hook.py` | `markdown_linker-hook`: the git pre-commit hook. |
 | `book/` | `Book`: the pages open in this run. |
 | `markdown/` | `Page`: one markdown file, with its links and its backlinks section. |
 | `yaml/` | Front matter parsing and rendering, tag case, page `type`. |
@@ -292,5 +299,5 @@ To debug a run, start with `--dry-run`. Then query the DB with `sqlite3`, for ex
 
 ```bash
 ./install.sh --dev
-.venv/bin/pytest --cov=src/backlinks --cov-report=term-missing
+.venv/bin/pytest --cov=src --cov-report=term-missing
 ```

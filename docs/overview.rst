@@ -1,0 +1,286 @@
+Overview
+========
+
+The map of these docs: what's installed, which page answers which
+question, and where every option is defined. Read this first, then go
+straight to the page you need.
+
+What it does
+------------
+
+``markdown_linker`` keeps a folder of markdown pages (a `Wiki.js`_ wiki, or
+any folder) cross-linked. When page A links to page B, B gets a
+``# Backlinks`` section listing A. Link state lives in a SQLite database, so
+it also reports broken links, moves pages safely, and draws a mind map.
+``mdpage`` makes, finds and links pages.
+
+.. _Wiki.js: https://js.wiki
+
+Commands
+--------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 46 20
+
+   * - Command
+     - What it does
+     - Page
+   * - ``markdown_linker [FILES]``
+     - Read pages, write backlinks sections, update the database.
+     - :doc:`running`
+   * - ``markdown_linker --config K=V``, ``--del-config K``
+     - Store or delete settings in the database.
+     - :doc:`configuration`
+   * - ``markdown_linker --dry-run``
+     - Show what a run would change.
+     - :doc:`dry_run`
+   * - ``markdown_linker --wikijs-snippet``
+     - Print the mind map viewer for Wiki.js.
+     - :doc:`mind_map`
+   * - ``markdown_linker report``
+     - List broken links, orphans, tag case twins, untyped pages.
+     - :doc:`maintenance`
+   * - ``markdown_linker move OLD NEW``
+     - Move a page and rewrite links to it.
+     - :doc:`maintenance`
+   * - ``markdown_linker-hook``
+     - Git pre-commit hook.
+     - :doc:`git_hook`
+   * - ``mdpage new``
+     - Write a page from a template.
+     - :doc:`mdpage`
+   * - ``mdpage search``
+     - Find pages by title, tags or text.
+     - :doc:`mdpage`
+   * - ``mdpage link``
+     - Print a markdown link to a page.
+     - :doc:`mdpage`
+
+
+I want to…
+----------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 50 50
+
+   * - Task
+     - Go to
+   * - install and set up a wiki
+     - :doc:`quickstart`
+   * - see what a run would change
+     - :doc:`dry_run`
+   * - run on some pages, or all of them
+     - :doc:`running`
+   * - store a setting, or see every setting
+     - :doc:`configuration`
+   * - know what gets added to a page
+     - :doc:`concepts`
+   * - give pages a type, or stop the prompt
+     - :doc:`types`
+   * - update backlinks on every commit
+     - :doc:`git_hook`
+   * - move or rename a page
+     - :doc:`maintenance` (``move``)
+   * - delete a page
+     - :doc:`concepts` (Moving and deleting pages)
+   * - find broken links and orphan pages
+     - :doc:`maintenance` (``report``)
+   * - draw the wiki as a graph in Wiki.js
+     - :doc:`mind_map`
+   * - create a page from a template
+     - :doc:`mdpage` (``new``)
+   * - search pages, or script a search (JSON)
+     - :doc:`mdpage` (``search``)
+   * - fix "skipping page with invalid front matter"
+     - :doc:`concepts` (Front matter)
+   * - fix exit code 3 (no type)
+     - :doc:`types`
+   * - find out what a table or column holds
+     - :doc:`internals`
+   * - call it from Python
+     - each page's *Python* section, and :doc:`api`
+   * - change the code
+     - :doc:`internals`
+
+
+Option index
+------------
+
+Every command-line option and setting, and the page with its full entry
+(type, default, meaning).
+
+markdown_linker
+~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Option
+     - Defined in
+   * - ``FILES``
+     - :doc:`running`
+   * - ``--root``
+     - :doc:`running`
+   * - ``--db``
+     - :doc:`running`
+   * - ``--validate-database``
+     - :doc:`running`
+   * - ``--deleted``
+     - :doc:`running`
+   * - ``--types``
+     - :doc:`running`
+   * - ``--change-only`` / ``--no-change-only``
+     - :doc:`running`
+   * - ``--tag-case``
+     - :doc:`running`
+   * - ``--mindmap-page-loc``, ``--MINDMAP_PAGE_LOC``
+     - :doc:`mind_map`
+   * - ``--default-type``
+     - :doc:`types`
+   * - ``--ignore-type-check`` / ``--no-ignore-type-check``
+     - :doc:`types`
+   * - ``--dry-run``
+     - :doc:`dry_run`
+   * - ``--wikijs-snippet``
+     - :doc:`mind_map`
+   * - ``--config``
+     - :doc:`configuration`
+   * - ``--del-config``
+     - :doc:`configuration`
+   * - ``-q``, ``--quiet``
+     - :doc:`running`
+   * - ``-h``, ``--help``
+     - :doc:`running`
+
+
+markdown_linker report / move / hook
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Option
+     - Defined in
+   * - ``report --db``, ``-h``
+     - :doc:`maintenance`
+   * - ``move OLD NEW``, ``--root``, ``--db``, ``--dry-run``, ``-q``, ``-h``
+     - :doc:`maintenance`
+   * - ``markdown_linker-hook -q``, ``-h``
+     - :doc:`git_hook`
+
+
+mdpage
+~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 60 40
+
+   * - Option
+     - Defined in
+   * - ``new LOCATION``, ``--title``, ``--tags``, ``--type``, ``--citation``, ``--lock`` / ``--no-lock``, ``--backlink`` / ``--no-backlink``, ``--force``, ``-N`` / ``--no-open``
+     - :doc:`mdpage`
+   * - ``search LOCATION TERM``, ``-t`` / ``--title``, ``-g`` / ``--tags``, ``-b`` / ``--body``, ``-a`` / ``--all``, ``--root``, ``--db``, ``--json``, ``--paths``
+     - :doc:`mdpage`
+   * - ``link MD_FILE``, ``--root``
+     - :doc:`mdpage`
+   * - ``-h``, ``--help`` (every subcommand)
+     - :doc:`mdpage`
+
+
+Settings (``.markdown_linker`` keys)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 30 40
+
+   * - Key
+     - Flag
+     - Defined in
+   * - ``SQLITE_DB_PATH``
+     - ``--db``
+     - :ref:`cfg-db`
+   * - ``ROOT_DIR``
+     - ``--root``
+     - :ref:`cfg-root-dir`
+   * - ``BACKLINK_FILE_TYPES``
+     - ``--types``
+     - :ref:`cfg-types`
+   * - ``CHANGE_ONLY``
+     - ``--change-only``
+     - :ref:`cfg-change-only`
+   * - ``TAG_CASE``
+     - ``--tag-case``
+     - :ref:`cfg-tag-case`
+   * - ``PAGE_TYPES``
+     - none
+     - :ref:`cfg-page-types`
+   * - ``DEFAULT_TYPE``
+     - ``--default-type``
+     - :ref:`cfg-default-type`
+   * - ``IGNORE_TYPE_CHECK``
+     - ``--ignore-type-check``
+     - :ref:`cfg-ignore-type-check`
+   * - ``MINDMAP_PAGE_LOC``
+     - ``--mindmap-page-loc``
+     - :ref:`cfg-mindmap`
+   * - ``LAST_UPDATE``, ``LAST_RUN``
+     - none (written by every run)
+     - :doc:`configuration` (Reserved keys)
+
+
+Precedence, first match wins: flag, ``.markdown_linker``, the database's
+``config`` table, the default.
+
+Exit codes
+----------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 62 30
+
+   * - Code
+     - Meaning
+     - Commands
+   * - 0
+     - Success. ``mdpage search``: at least one match.
+     - all
+   * - 1
+     - Settings error, missing database, bad ``move`` paths, unstaged edits (hook). ``mdpage``: an error, or no search match.
+     - all
+   * - 2
+     - Bad arguments. ``markdown_linker`` and the hook: two pages share an ``id``.
+     - all
+   * - 3
+     - Pages without a type and no terminal to ask. Nothing was changed.
+     - ``markdown_linker``, the hook
+
+
+Files and terms
+---------------
+
+``.markdown_linker``
+   YAML settings file, found by walking up from the current folder.
+   :doc:`configuration`. (Before the rename it was ``.backlinks``; that
+   name is now an error asking you to rename it.)
+The database
+   SQLite file at ``SQLITE_DB_PATH``. Tables ``md_tracker``, ``linkage``,
+   ``page_tag``, ``config``; view ``mind_map``. :doc:`internals`.
+Wiki path
+   A path from the wiki root starting with ``/``: ``/notes/a.md``. Used by
+   links, ``FILES``, ``--deleted``, the database. :doc:`concepts`.
+Front matter
+   The YAML block at the top of a page. The tool adds ``id``,
+   ``backlink``, ``lock``, ``type`` and ``date``. :doc:`concepts`.
+``# Backlinks`` section
+   The only part of a page body the tool writes. :doc:`concepts`.
+Page type
+   ``type:`` in front matter, one of ``PAGE_TYPES``. :doc:`types`.
+Mind map page
+   Generated page at ``MINDMAP_PAGE_LOC``, id
+   ``markdown_linker-mind-map``. :doc:`mind_map`.

@@ -13,8 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Optional
 
-from backlinks.markdown import format_link
-from backlinks.settings import SettingsError
+from markdown_linker.markdown import format_link
+from markdown_linker.settings import SettingsError
 from mdpage.link import LinkError, find_root, link_for
 from mdpage.new import NewPageError, new_page, open_in_editor
 from mdpage.search import (
@@ -70,7 +70,9 @@ def _search_parser(sub: argparse._SubParsersAction) -> None:
         "-b", "--body", action="store_true", help="page text (reads the files)"
     )
     find.add_argument("--root", help="wiki root ('/' in links)")
-    find.add_argument("--db", help="backlinks database (default: .backlinks)")
+    find.add_argument(
+        "--db", help="markdown_linker database (default: .markdown_linker)"
+    )
     output = find.add_mutually_exclusive_group()
     output.add_argument(
         "--json", action="store_true", help='print [{"title", "path"}, ...]'

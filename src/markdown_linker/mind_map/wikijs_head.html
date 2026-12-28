@@ -1,0 +1,683 @@
+<!--
+  markdown_linker mind map viewer. Paste into Wiki.js: Administration > Theme >
+  Code Injection > Head HTML Injection, then Apply. It does nothing on pages
+  without the markdown_linker_mind_map JSON block, and only then loads vis-network.
+  Views: Pages (links + tags), Tag hubs (tags sized by page count), Tag index
+  (a list). Open a view directly with #pages, #tag-hubs or #tag-index.
+  In Pages, the "Show tags" checkbox hides tags (link: #pages-notags).
+  Legend chips toggle page types. Search highlights matches as you type;
+  Enter shows only the matches, Esc clears. "Updated" dims or hides pages
+  (and tags) last saved before/after a day: slider or date box; ✕ clears.
+-->
+<script>
+(function () {
+  "use strict";
+  var MARKER = "markdown_linker_mind_map";
+  var VIS_URL =
+    "https://cdn.jsdelivr.net/npm/vis-network@9.1.9/standalone/umd/vis-network.min.js";
+  var MODES = [
+    ["pages", "Pages"],
+    ["tag-hubs", "Tag hubs"],
+    ["tag-index", "Tag index"],
+  ];
+  var PALETTE = {
+    note: "#4e79a7", quote: "#f28e2b", book: "#e15759", landing: "#76b7b2",
+    recipe: "#59a14f", idea: "#edc948", plan: "#b07aa1",
+    connection: "#ff9da7", howto: "#9c755f", untyped: "#9aa0a6",
+    tag: "#c9b8a6",
+  };
+  var FAINT = "rgba(160,160,160,0.15)";  // click focus: everything else
+  var DIM = "rgba(160,160,160,0.25)";    // search highlight: non-matches
+  var BUTTON_STYLE = "padding:4px 10px;border:1px solid #888;border-radius:4px;" +
+    "background:transparent;color:inherit;cursor:pointer";
+  var CHIP_STYLE = "display:inline-flex;align-items:center;gap:4px;padding:2px 8px;" +
+    "border:1px solid rgba(128,128,128,.5);border-radius:12px;background:transparent;" +
+    "color:inherit;cursor:pointer;font-size:12px";
+
+  // ---- small helpers --------------------------------------------------------
+
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      node.setAttribute(k, attrs[k]);
+    });
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function hashColor(name) {
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+    return "hsl(" + h + ",55%,55%)";
+  }
+
+  function groupOf(n) {
+    return n.kind === "tag" ? "tag" : n.type || "untyped";
+  }
+
+  function colorOf(group) {
+    return PALETTE[group] || hashColor(group);
+  }
+
+  function nameOf(n) {
+    return n.title || n.id;
+  }
+
+  // Case-insensitive substring match on a page title or tag name.
+  function matches(n, q) {
+    return !!q && nameOf(n).toLowerCase().indexOf(q) >= 0;
+  }
+
+  // Append ``text`` to ``parent`` with every match of ``q`` wrapped in <mark>.
+  function markText(parent, text, q) {
+    var lower = text.toLowerCase(), at = 0, hit;
+    while (q && (hit = lower.indexOf(q, at)) >= 0) {
+      parent.appendChild(document.createTextNode(text.slice(at, hit)));
+      parent.appendChild(el("mark", {}, text.slice(hit, hit + q.length)));
+      at = hit + q.length;
+    }
+    parent.appendChild(document.createTextNode(text.slice(at)));
+    return parent;
+  }
+
+  function swatch(color, filled) {
+    return el("span", { style: "width:10px;height:10px;border-radius:50%;" +
+      "display:inline-block;border:2px solid " + color + ";background:" +
+      (filled ? color : "transparent") });
+  }
+
+  function typeChip(group, count, isOn, onClick) {
+    var chip = el("button", { type: "button", "data-type": group,
+      "aria-pressed": String(isOn), title: (isOn ? "Hide " : "Show ") + group,
+      style: CHIP_STYLE + (isOn ? "" : ";opacity:.4;text-decoration:line-through") });
+    chip.appendChild(swatch(colorOf(group), isOn));
+    chip.appendChild(document.createTextNode(group + " (" + count + ")"));
+    chip.addEventListener("click", onClick);
+    return chip;
+  }
+
+  function findBlock() {
+    var codes = document.querySelectorAll("pre code.language-json");
+    for (var i = 0; i < codes.length; i++) {
+      try {
+        var data = JSON.parse(codes[i].textContent);
+        if (data && data[MARKER] === 1) {
+          return { pre: codes[i].closest("pre"), data: data };
+        }
+      } catch (e) { /* not our block */ }
+    }
+    return null;
+  }
+
+  function loadVis(done) {
+    if (window.vis && window.vis.Network) return done();
+    var s = el("script", { src: VIS_URL });
+    s.addEventListener("load", function () { done(); });
+    s.addEventListener("error", function () {
+      done(new Error("could not load " + VIS_URL));
+    });
+    document.head.appendChild(s);
+  }
+
+  // ---- graph data per view ------------------------------------------------
+
+  function index(data) {
+    var byId = {}, pagesOfTag = {};
+    data.nodes.forEach(function (n) { byId[n.id] = n; });
+    data.edges.forEach(function (e) {
+      if (e.kind !== "tag") return;
+      (pagesOfTag[e.to] = pagesOfTag[e.to] || []).push(e.from);
+    });
+    return { byId: byId, pagesOfTag: pagesOfTag };
+  }
+
+  // ---- dates: "updated" is the front-matter date (tags: newest page) -------
+
+  var DAY_MS = 86400000;
+
+  function dayOf(n) {  // "YYYY-MM-DD" (UTC) or null
+    return n && n.updated ? String(n.updated).slice(0, 10) : null;
+  }
+
+  function dayNumber(day) {
+    return Math.floor(Date.parse(day + "T00:00:00Z") / DAY_MS);
+  }
+
+  function dayText(number) {
+    return new Date(number * DAY_MS).toISOString().slice(0, 10);
+  }
+
+  // date: null (off) or { side: "after" | "before", day: "YYYY-MM-DD",
+  // hide: bool }. "after" includes the day itself; undated is out of range.
+  function pageInRange(n, date) {
+    if (!date) return true;
+    var day = dayOf(n);
+    if (!day) return false;
+    return date.side === "after" ? day >= date.day : day < date.day;
+  }
+
+  // Earliest page day and today (or the latest page day, if later).
+  function dateBounds(data) {
+    var days = data.nodes
+      .filter(function (n) { return n.kind === "page" && dayOf(n); })
+      .map(function (n) { return dayNumber(dayOf(n)); });
+    if (!days.length) return null;
+    var today = Math.floor(Date.now() / DAY_MS);
+    return { min: Math.min.apply(null, days),
+             max: Math.max(today, Math.max.apply(null, days)) };
+  }
+
+  function tooltip(n, count) {
+    var updated = "updated: " + (dayOf(n) || "no date");
+    if (n.kind === "tag") {
+      return ["tag: " + n.title + " (" + count + " pages)", updated].join("\n");
+    }
+    return [nameOf(n), "type: " + (n.type || "none"), updated, n.path].join("\n");
+  }
+
+  function visNode(n, count, hub) {
+    var group = groupOf(n);
+    var isTag = n.kind === "tag";
+    var node = {
+      id: n.id,
+      label: isTag && hub ? n.title + " (" + count + ")" : nameOf(n),
+      title: tooltip(n, count),
+      legend: group,  // not "group": vis would recolour by its own palette
+      color: colorOf(group),
+      shape: isTag && !hub ? "box" : "dot",
+    };
+    if (hub) node.value = isTag ? count : 1;
+    return node;
+  }
+
+  // The nodes and edges of one view. opts: showTags, hiddenTypes, filter,
+  // date (only applied here in Hide mode; Dim mode only repaints).
+  function graphFor(mode, data, idx, opts) {
+    var hub = mode === "tag-hubs";
+    var hideByDate = !!(opts.date && opts.date.hide);
+    var pageOn = function (n) {
+      return !opts.hiddenTypes[groupOf(n)] &&
+        (!hideByDate || pageInRange(n, opts.date));
+    };
+    var keep = {}, counts = {};
+    var tagged = {};
+    data.edges.forEach(function (e) { if (e.kind === "tag") tagged[e.from] = true; });
+    data.nodes.forEach(function (n) {
+      if (n.kind === "page" && pageOn(n) && (!hub || tagged[n.id])) keep[n.id] = true;
+    });
+    data.nodes.forEach(function (n) {
+      if (n.kind !== "tag") return;
+      counts[n.id] = (idx.pagesOfTag[n.id] || []).filter(function (id) {
+        return keep[id];
+      }).length;
+      var shown = hub || hideByDate ? counts[n.id] > 0 : true;
+      if (shown && (hub || opts.showTags)) keep[n.id] = true;
+    });
+    if (opts.filter) {
+      Object.keys(keep).forEach(function (id) {
+        if (!matches(idx.byId[id], opts.filter)) delete keep[id];
+      });
+    }
+    return {
+      nodes: data.nodes
+        .filter(function (n) { return keep[n.id]; })
+        .map(function (n) { return visNode(n, counts[n.id] || 0, hub); }),
+      edges: data.edges
+        .filter(function (e) {
+          return keep[e.from] && keep[e.to] && (hub ? e.kind === "tag" : true);
+        })
+        .map(function (e) {
+          return hub ? { from: e.from, to: e.to }
+            : { from: e.from, to: e.to, dashes: e.kind === "tag",
+                arrows: e.kind === "linked" ? "to" : "" };
+        }),
+    };
+  }
+
+  // Visible pages per tag for the Tag index, honouring type toggles, filter
+  // and (Hide mode) the date range.
+  function indexEntries(data, idx, hiddenTypes, filter, date) {
+    var hideByDate = !!(date && date.hide);
+    var tags = data.nodes.filter(function (n) {
+      return n.kind === "tag" && idx.pagesOfTag[n.id];
+    });
+    return tags.map(function (tag) {
+      var pages = idx.pagesOfTag[tag.id]
+        .map(function (id) { return idx.byId[id]; })
+        .filter(function (p) {
+          return p && !hiddenTypes[groupOf(p)] &&
+            (!hideByDate || pageInRange(p, date));
+        });
+      if (filter && !matches(tag, filter)) {
+        pages = pages.filter(function (p) { return matches(p, filter); });
+      }
+      return { tag: tag, pages: pages.sort(byTitle) };
+    }).filter(function (entry) { return entry.pages.length; })
+      .sort(function (a, b) { return byTitle(a.tag, b.tag); });
+  }
+
+  function byTitle(a, b) {
+    return nameOf(a).localeCompare(nameOf(b));
+  }
+
+  // ---- the viewer ---------------------------------------------------------
+
+  function build(pre, data) {
+    var idx = index(data);
+    var state = { mode: "pages", showTags: true, hiddenTypes: {},
+                  filterQuery: "", liveQuery: "", date: null };
+    var ui = toolbar(pre);
+    var fontColor = getComputedStyle(ui.root).color || "#333";
+    var net = null, nodes = null, edges = null, labelToId = {};
+
+    function opts(filter) {
+      return { showTags: state.showTags, hiddenTypes: state.hiddenTypes,
+               filter: filter === undefined ? state.filterQuery : filter,
+               date: state.date };
+    }
+
+    function redraw() {
+      if (state.mode === "tag-index") drawIndex(); else drawGraph();
+      ui.filterChip.style.display = state.filterQuery ? "inline-flex" : "none";
+      ui.filterChip.textContent = 'Filter: "' + state.filterQuery + '" ✕';
+      writeHash();
+    }
+
+    // Type chips (fixed counts: before type toggles and filter), tag count,
+    // "All types", and a status message.
+    function fillLegend(counted, status) {
+      var counts = {};
+      counted.forEach(function (g) { counts[g] = (counts[g] || 0) + 1; });
+      ui.legend.replaceChildren();
+      Object.keys(counts).sort().forEach(function (g) {
+        if (g === "tag") {
+          var tag = el("span", { style: "display:inline-flex;align-items:center;gap:4px;font-size:12px" });
+          tag.appendChild(swatch(colorOf("tag"), true));
+          tag.appendChild(document.createTextNode("tag (" + counts[g] + ")"));
+          ui.legend.appendChild(tag);
+          return;
+        }
+        ui.legend.appendChild(typeChip(g, counts[g], !state.hiddenTypes[g], function () {
+          if (state.hiddenTypes[g]) delete state.hiddenTypes[g];
+          else state.hiddenTypes[g] = true;
+          redraw();
+        }));
+      });
+      if (Object.keys(state.hiddenTypes).length) {
+        var all = el("button", { type: "button", style: CHIP_STYLE }, "All types");
+        all.addEventListener("click", function () { state.hiddenTypes = {}; redraw(); });
+        ui.legend.appendChild(all);
+      }
+      ui.status = el("span", { style: "font-size:12px;opacity:.8" }, status || "");
+      ui.legend.appendChild(ui.status);
+    }
+
+    function fillNames(visNodes) {
+      ui.names.replaceChildren();
+      labelToId = {};
+      visNodes.forEach(function (v) {
+        var n = idx.byId[v.id];
+        var label = n.kind === "tag" ? "#" + n.title : nameOf(n);
+        labelToId[label.toLowerCase()] = n.id;
+        ui.names.appendChild(el("option", { value: label }));
+      });
+    }
+
+    // style: "normal", "match" (search hit), "dim" (search miss), "faint".
+    function styled(n, style) {
+      var off = style === "dim" || style === "faint";
+      var shade = style === "dim" ? DIM : FAINT;
+      return {
+        id: n.id,
+        color: off ? shade : { background: colorOf(n.legend),
+          border: style === "match" ? fontColor : colorOf(n.legend) },
+        borderWidth: style === "match" ? 3 : 1,
+        font: { color: off ? shade : fontColor, size: style === "match" ? 16 : 12 },
+      };
+    }
+
+    function paint(styleOf) {
+      nodes.update(nodes.get().map(function (n) { return styled(n, styleOf(n)); }));
+    }
+
+    function setStatus(text) {
+      if (ui.status) ui.status.textContent = text;
+    }
+
+    // A tag is in range when any of its pages is.
+    function nodeInRange(id) {
+      var n = idx.byId[id];
+      if (n.kind !== "tag") return pageInRange(n, state.date);
+      return (idx.pagesOfTag[id] || []).some(function (pid) {
+        return pageInRange(idx.byId[pid], state.date);
+      });
+    }
+
+    // Repaint for the date range (Dim mode) and the live search; the date
+    // wins, so an out-of-range search hit stays dimmed.
+    function highlight(q) {
+      if (!nodes) return;
+      edges.update(edges.get().map(function (e) { return { id: e.id, hidden: false }; }));
+      var hits = 0;
+      paint(function (n) {
+        if (state.date && !nodeInRange(n.id)) return "dim";
+        if (!q) return "normal";
+        var hit = matches(idx.byId[n.id], q);
+        hits += hit ? 1 : 0;
+        return hit ? "match" : "dim";
+      });
+      setStatus(q ? hits + " match" + (hits === 1 ? "" : "es") +
+        " · Enter to show only these" : "");
+    }
+
+    function focus(id) {
+      if (!nodes || !nodes.get(id)) return;
+      var keep = {};
+      keep[id] = true;
+      net.getConnectedNodes(id).forEach(function (n) { keep[n] = true; });
+      paint(function (n) { return keep[n.id] ? "normal" : "faint"; });
+      edges.update(edges.get().map(function (e) {
+        return { id: e.id, hidden: !(keep[e.from] && keep[e.to]) };
+      }));
+      net.selectNodes(Object.keys(keep));
+      net.focus(id, { scale: 1.1, animation: true });
+    }
+
+    function unfocus() {
+      highlight(state.liveQuery);
+      net.unselectAll();
+      net.fit({ animation: true });
+    }
+
+    function drawGraph() {
+      var g = graphFor(state.mode, data, idx, opts());
+      var base = graphFor(state.mode, data, idx,
+        { showTags: state.showTags, hiddenTypes: {}, filter: "" });
+      nodes = new vis.DataSet(g.nodes);
+      edges = new vis.DataSet(g.edges);
+      fillNames(g.nodes);
+      fillLegend(base.nodes.map(function (n) { return n.legend; }),
+        g.nodes.length ? "" : "Nothing to show");
+      var options = {
+        nodes: { size: 10, font: { size: 12, color: fontColor },
+                 scaling: { min: 6, max: 45, label: { enabled: true, min: 12, max: 28 } } },
+        edges: { smooth: false, color: { color: "rgba(128,128,128,.5)" } },
+        interaction: { hover: true, tooltipDelay: 150 },
+        physics: { solver: "forceAtlas2Based", stabilization: { iterations: 250 } },
+      };
+      if (net) net.destroy();
+      net = new vis.Network(ui.canvas, { nodes: nodes, edges: edges }, options);
+      net.once("stabilizationIterationsDone", function () {
+        net.setOptions({ physics: false });
+      });
+      net.on("click", function (p) {
+        if (p.nodes.length) focus(p.nodes[0]); else unfocus();
+      });
+      net.on("doubleClick", function (p) {
+        var n = idx.byId[p.nodes[0]];
+        if (n && n.path) location.href = n.path;
+      });
+      if (state.liveQuery || state.date) highlight(state.liveQuery);
+    }
+
+    function drawIndex() {
+      var entries = indexEntries(
+        data, idx, state.hiddenTypes, state.filterQuery, state.date);
+      var q = state.liveQuery;
+      ui.list.replaceChildren();
+      entries.forEach(function (entry) {
+        var tagHit = matches(entry.tag, q);
+        var anyHit = tagHit;
+        var box = el("details");
+        var summary = el("summary", { style: "cursor:pointer" });
+        markText(summary, entry.tag.title, q);
+        summary.appendChild(document.createTextNode(" (" + entry.pages.length + ")"));
+        box.appendChild(summary);
+        var ul = el("ul");
+        entry.pages.forEach(function (p) {
+          var li = el("li", pageInRange(p, state.date) ? {} : { style: "opacity:.35" });
+          li.appendChild(markText(el("a", { href: p.path }), nameOf(p), q));
+          if (p.type) li.appendChild(document.createTextNode(" · " + p.type));
+          anyHit = anyHit || matches(p, q);
+          ul.appendChild(li);
+        });
+        box.appendChild(ul);
+        box.open = !!(q && anyHit) || !!state.filterQuery;
+        ui.list.appendChild(box);
+      });
+      var pages = {};
+      indexEntries(data, idx, {}, "", null).forEach(function (entry) {
+        entry.pages.forEach(function (p) { pages[p.id] = p; });
+      });
+      fillLegend(Object.keys(pages).map(function (id) { return groupOf(pages[id]); }),
+        entries.length + " tags");
+      ui.names.replaceChildren();
+    }
+
+    function hasMatches(q) {
+      if (state.mode === "tag-index") {
+        return indexEntries(data, idx, state.hiddenTypes, q, state.date).length > 0;
+      }
+      return graphFor(state.mode, data, idx, opts(q)).nodes.length > 0;
+    }
+
+    function applyFilter() {
+      var q = ui.search.value.trim().toLowerCase();
+      state.liveQuery = "";
+      if (!q) { state.filterQuery = ""; return redraw(); }
+      if (!hasMatches(q)) return setStatus("No matches for '" + q + "'");
+      state.filterQuery = q;
+      redraw();
+    }
+
+    function clearFilter() {
+      ui.search.value = "";
+      state.liveQuery = "";
+      state.filterQuery = "";
+      redraw();
+    }
+
+    // ---- date filter: off until the slider or the date box is used ------
+
+    var hideMode = false;
+
+    function dateCount() {
+      if (!state.date) {
+        ui.dateCount.textContent = "move the slider or pick a date";
+        return;
+      }
+      var pages = data.nodes.filter(function (n) { return n.kind === "page"; });
+      var inRange = pages.filter(function (n) {
+        return pageInRange(n, state.date);
+      }).length;
+      var undated = pages.filter(function (n) { return !dayOf(n); }).length;
+      ui.dateCount.textContent = inRange + " of " + pages.length + " pages" +
+        (undated ? " · " + undated + " have no date" : "");
+    }
+
+    function setDate(day) {
+      var wasHidden = !!(state.date && state.date.hide);
+      state.date = day ? { side: ui.dateSide.value, day: day, hide: hideMode } : null;
+      dateCount();
+      if (state.mode === "tag-index" || wasHidden || (state.date && hideMode)) {
+        redraw();
+      } else {
+        highlight(state.liveQuery);
+      }
+    }
+
+    function markMode() {
+      [[ui.dateDim, !hideMode], [ui.dateHide, hideMode]].forEach(function (b) {
+        b[0].style.fontWeight = b[1] ? "bold" : "normal";
+        b[0].style.background = b[1] ? "rgba(128,128,128,.25)" : "transparent";
+      });
+    }
+
+    function wireDates() {
+      var bounds = dateBounds(data);
+      if (!bounds) {  // no page has a date: nothing to filter on
+        ui.dateRow.style.display = "none";
+        return;
+      }
+      ui.dateSlider.min = bounds.min;
+      ui.dateSlider.max = bounds.max;
+      ui.dateSlider.value = bounds.max;
+      ui.dateBox.min = dayText(bounds.min);
+      ui.dateBox.max = dayText(bounds.max);
+      function fromSlider() {
+        ui.dateBox.value = dayText(+ui.dateSlider.value);
+        return ui.dateBox.value;
+      }
+      // Dim follows the slider live; Hide re-lays out, so it waits for release.
+      ui.dateSlider.addEventListener("input", function () {
+        var day = fromSlider();
+        if (!hideMode) setDate(day);
+      });
+      ui.dateSlider.addEventListener("change", function () { setDate(fromSlider()); });
+      ui.dateBox.addEventListener("change", function () {
+        if (!ui.dateBox.value) return setDate(null);
+        var day = Math.min(bounds.max, Math.max(bounds.min, dayNumber(ui.dateBox.value)));
+        ui.dateSlider.value = day;
+        setDate(fromSlider());
+      });
+      ui.dateSide.addEventListener("change", function () {
+        if (state.date) setDate(state.date.day);
+      });
+      [[ui.dateDim, false], [ui.dateHide, true]].forEach(function (b) {
+        b[0].addEventListener("click", function () {
+          hideMode = b[1];
+          markMode();
+          if (state.date) setDate(state.date.day);
+        });
+      });
+      ui.dateClear.addEventListener("click", function () {
+        ui.dateBox.value = "";
+        ui.dateSlider.value = bounds.max;
+        setDate(null);
+      });
+      markMode();
+      dateCount();
+    }
+
+    function writeHash() {
+      var hash = state.mode === "pages" && !state.showTags ? "pages-notags" : state.mode;
+      if (history.replaceState) history.replaceState(null, "", "#" + hash);
+    }
+
+    function show(next) {
+      state.mode = next;
+      state.liveQuery = "";
+      ui.search.value = state.filterQuery;
+      Object.keys(ui.buttons).forEach(function (k) {
+        ui.buttons[k].style.fontWeight = k === next ? "bold" : "normal";
+        ui.buttons[k].style.background = k === next ? "rgba(128,128,128,.25)" : "transparent";
+      });
+      var isIndex = next === "tag-index";
+      ui.canvas.style.display = isIndex ? "none" : "";
+      ui.list.style.display = isIndex ? "" : "none";
+      ui.tagToggle.style.display = next === "pages" ? "inline-flex" : "none";
+      ui.tagBox.checked = state.showTags;
+      redraw();
+    }
+
+    Object.keys(ui.buttons).forEach(function (k) {
+      ui.buttons[k].addEventListener("click", function () { show(k); });
+    });
+    ui.tagBox.addEventListener("change", function () {
+      state.showTags = ui.tagBox.checked;
+      redraw();  // re-layout: hiding in place would leave tag-shaped gaps
+    });
+    ui.search.addEventListener("input", function () {
+      state.liveQuery = ui.search.value.trim().toLowerCase();
+      if (state.mode === "tag-index") drawIndex(); else highlight(state.liveQuery);
+    });
+    ui.search.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { ev.preventDefault(); applyFilter(); }
+      if (ev.key === "Escape") clearFilter();
+    });
+    ui.filterChip.addEventListener("click", clearFilter);
+    wireDates();
+    var start = fromHash(location.hash.slice(1));
+    state.showTags = start.showTags;
+    show(start.mode);
+  }
+
+  // Builds the toolbar, legend row, canvas and list in place of ``pre``.
+  function toolbar(pre) {
+    var ui = { root: el("div", { class: "bl-mindmap" }), buttons: {} };
+    var bar = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0" });
+    MODES.forEach(function (m) {
+      ui.buttons[m[0]] = el("button", { type: "button", style: BUTTON_STYLE }, m[1]);
+      bar.appendChild(ui.buttons[m[0]]);
+    });
+    ui.tagToggle = el("label", { style: "display:inline-flex;align-items:center;gap:4px;cursor:pointer" });
+    ui.tagBox = el("input", { type: "checkbox" });
+    ui.tagToggle.appendChild(ui.tagBox);
+    ui.tagToggle.appendChild(document.createTextNode("Show tags"));
+    bar.appendChild(ui.tagToggle);
+    ui.search = el("input", { type: "search", list: "bl-mindmap-names",
+      placeholder: "Search… (Enter: show only matches, Esc: clear)",
+      style: "flex:1;min-width:180px;padding:4px 8px" });
+    ui.names = el("datalist", { id: "bl-mindmap-names" });
+    ui.filterChip = el("button", { type: "button", title: "Clear filter",
+      style: CHIP_STYLE + ";display:none" });
+    [ui.search, ui.names, ui.filterChip].forEach(function (c) { bar.appendChild(c); });
+    dateBar(ui);
+    ui.legend = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 8px" });
+    ui.canvas = el("div", { style: "height:80vh;border:1px solid rgba(128,128,128,.4);border-radius:4px" });
+    ui.list = el("div", { style: "display:none" });
+    [bar, ui.dateRow, ui.legend, ui.canvas, ui.list].forEach(function (c) {
+      ui.root.appendChild(c);
+    });
+    pre.replaceWith(ui.root);
+    return ui;
+  }
+
+  // "Updated [after|before] slider [date] [Dim|Hide] [✕] count".
+  function dateBar(ui) {
+    ui.dateRow = el("div", { style: "display:flex;flex-wrap:wrap;gap:8px;" +
+      "align-items:center;margin:4px 0;font-size:13px" });
+    ui.dateSide = el("select", { title: "after: on or after the day" });
+    ["after", "before"].forEach(function (side) {
+      ui.dateSide.appendChild(el("option", { value: side }, side));
+    });
+    ui.dateSlider = el("input", { type: "range", step: "1",
+      style: "flex:1;min-width:160px" });
+    ui.dateBox = el("input", { type: "date" });
+    ui.dateDim = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Fade pages outside the range" }, "Dim");
+    ui.dateHide = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Remove pages outside the range" }, "Hide");
+    ui.dateClear = el("button", { type: "button", style: CHIP_STYLE,
+      title: "Clear the date filter" }, "✕");
+    ui.dateCount = el("span", { style: "opacity:.8" });
+    [el("span", {}, "Updated"), ui.dateSide, ui.dateSlider, ui.dateBox,
+     ui.dateDim, ui.dateHide, ui.dateClear, ui.dateCount].forEach(function (c) {
+      ui.dateRow.appendChild(c);
+    });
+  }
+
+  // "#pages-notags" is the Pages view with tags off; anything unknown is Pages.
+  function fromHash(hash) {
+    if (hash === "pages-notags") return { mode: "pages", showTags: false };
+    var known = MODES.some(function (m) { return m[0] === hash; });
+    return { mode: known ? hash : "pages", showTags: true };
+  }
+
+  // Wiki.js renders page content client-side: retry until the block appears.
+  var tries = 0;
+  var timer = setInterval(function () {
+    var found = findBlock();
+    if (!found && ++tries <= 40) return;
+    clearInterval(timer);
+    if (!found) return;
+    loadVis(function (err) {
+      if (err) {
+        found.pre.before(el("p", { style: "color:#c00" }, "Mind map: " + err.message));
+        return;
+      }
+      build(found.pre, found.data);
+    });
+  }, 250);
+})();
+</script>

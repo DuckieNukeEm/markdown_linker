@@ -1,7 +1,7 @@
 Configuration
 =============
 
-All settings are read by ``src/backlinks/settings.py``. ``resolve(cli,
+All settings are read by ``src/markdown_linker/settings.py``. ``resolve(cli,
 dotfile, db_config)`` merges the sources, checks the values, and returns one
 dict that ``main.cli`` turns into a ``RunOptions``.
 
@@ -11,19 +11,19 @@ Where a setting comes from
 First match wins:
 
 1. a command-line flag
-2. ``.backlinks``, the nearest one walking up from the current folder
-3. the ``config`` table in the database (``backlinks --config KEY=VALUE``)
+2. ``.markdown_linker``, the nearest one walking up from the current folder
+3. the ``config`` table in the database (``markdown_linker --config KEY=VALUE``)
 4. the built-in default
 
 Rules worth knowing:
 
-* Relative paths in ``.backlinks`` resolve against the folder ``.backlinks``
+* Relative paths in ``.markdown_linker`` resolve against the folder ``.markdown_linker``
   is in. ``MINDMAP_PAGE_LOC`` is the exception: it's relative to
   ``ROOT_DIR``.
-* ``.backlinks`` always supplies ``ROOT_DIR``. When the key is missing it is
-  ``.backlinks``'s own folder. So whenever a ``.backlinks`` exists, a
+* ``.markdown_linker`` always supplies ``ROOT_DIR``. When the key is missing it is
+  ``.markdown_linker``'s own folder. So whenever a ``.markdown_linker`` exists, a
   ``ROOT_DIR`` stored with ``--config`` is overridden. The tool warns you when
-  you store a key that ``.backlinks`` already sets.
+  you store a key that ``.markdown_linker`` already sets.
 * ``--config`` checks a value the same way a run does, against the
   settings it will live with, and refuses a bad one (exit code 1, nothing
   stored). A misspelled *key* is still stored and ignored.
@@ -33,6 +33,8 @@ Settings
 
 Each setting below shows every place it can be set. All examples were run
 against a test wiki.
+
+.. _cfg-db:
 
 SQLITE_DB_PATH
 ~~~~~~~~~~~~~~
@@ -45,42 +47,46 @@ Flag                    ``--db PATH``
 ======================  ======================================================
 
 The SQLite database file. It's created on first use, and a relative path is
-resolved against the folder ``.backlinks`` is in.
+resolved against the folder ``.markdown_linker`` is in.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    SQLITE_DB_PATH: .git/backlinks.db
 
    # flag
-   backlinks --db /srv/wiki/.git/backlinks.db
+   markdown_linker --db /srv/wiki/.git/backlinks.db
 
-``backlinks --config SQLITE_DB_PATH=x`` is refused with exit code 1, because
+``markdown_linker --config SQLITE_DB_PATH=x`` is refused with exit code 1, because
 the database can't hold its own location. The old misspelling
 ``SQLLIGHT_DB_PATH`` is an error everywhere.
+
+.. _cfg-root-dir:
 
 ROOT_DIR
 ~~~~~~~~
 
 ======================  ======================================================
 Type                    path
-Default                 the folder ``.backlinks`` is in
+Default                 the folder ``.markdown_linker`` is in
 Flag                    ``--root PATH``
-``--config``            yes, but only used when there's no ``.backlinks``
+``--config``            yes, but only used when there's no ``.markdown_linker``
 ======================  ======================================================
 
 The wiki root, which ``/`` means in a link.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    ROOT_DIR: wiki
 
-   # config table (absolute path, used with --db and no .backlinks)
-   backlinks --config ROOT_DIR=/srv/wiki
+   # config table (absolute path, used with --db and no .markdown_linker)
+   markdown_linker --config ROOT_DIR=/srv/wiki
 
    # flag
-   backlinks --root wiki
+   markdown_linker --root wiki
+
+.. _cfg-types:
 
 BACKLINK_FILE_TYPES
 ~~~~~~~~~~~~~~~~~~~
@@ -97,14 +103,16 @@ lowercased. Including ``.html`` also makes the run read ``.html`` files.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    BACKLINK_FILE_TYPES: [.md, .html]
 
    # config table
-   backlinks --config "BACKLINK_FILE_TYPES=[.md, .html]"
+   markdown_linker --config "BACKLINK_FILE_TYPES=[.md, .html]"
 
    # flag
-   backlinks --types .md .html
+   markdown_linker --types .md .html
+
+.. _cfg-change-only:
 
 CHANGE_ONLY
 ~~~~~~~~~~~
@@ -122,14 +130,16 @@ error.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    CHANGE_ONLY: true
 
    # config table
-   backlinks --config CHANGE_ONLY=true
+   markdown_linker --config CHANGE_ONLY=true
 
    # flag
-   backlinks --change-only
+   markdown_linker --change-only
+
+.. _cfg-tag-case:
 
 TAG_CASE
 ~~~~~~~~
@@ -147,38 +157,46 @@ case-insensitive.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    TAG_CASE: lower
 
    # config table
-   backlinks --config TAG_CASE=lower
+   markdown_linker --config TAG_CASE=lower
 
    # flag
-   backlinks --tag-case lower
+   markdown_linker --tag-case lower
+
+.. _cfg-page-types:
 
 PAGE_TYPES
 ~~~~~~~~~~
 
 ======================  ======================================================
 Type                    list of strings (one value is accepted too)
-Default                 ``[note, quote, book, chapter, landing, recipe, idea, plan,
-                        connection, howto]``
+Default                 the list below
 Flag                    none
 ``--config``            yes
 ======================  ======================================================
 
-The allowed values of ``type:``. This list *replaces* the default list; it
+The allowed values of ``type:``. The default list, generated from the
+code:
+
+.. include:: _generated/default_types.txt
+
+Setting this *replaces* the default list; it
 doesn't add to it. Values are trimmed and lowercased. A page whose type isn't
 in the list is stored with no type, and the run logs a warning. See
 :doc:`types`.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    PAGE_TYPES: [note, essay]
 
    # config table
-   backlinks --config "PAGE_TYPES=[note, essay]"
+   markdown_linker --config "PAGE_TYPES=[note, essay]"
+
+.. _cfg-default-type:
 
 DEFAULT_TYPE
 ~~~~~~~~~~~~
@@ -196,14 +214,16 @@ string turns it off.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    DEFAULT_TYPE: note
 
    # config table
-   backlinks --config DEFAULT_TYPE=note
+   markdown_linker --config DEFAULT_TYPE=note
 
    # flag
-   backlinks --default-type note
+   markdown_linker --default-type note
+
+.. _cfg-ignore-type-check:
 
 IGNORE_TYPE_CHECK
 ~~~~~~~~~~~~~~~~~
@@ -221,14 +241,16 @@ line, the two flags can't be used together (exit code 2).
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    IGNORE_TYPE_CHECK: true
 
    # config table
-   backlinks --config IGNORE_TYPE_CHECK=true
+   markdown_linker --config IGNORE_TYPE_CHECK=true
 
    # flag
-   backlinks --ignore-type-check
+   markdown_linker --ignore-type-check
+
+.. _cfg-mindmap:
 
 MINDMAP_PAGE_LOC
 ~~~~~~~~~~~~~~~~
@@ -247,19 +269,19 @@ empty value turns it off. See :doc:`mind_map`.
 
 .. code-block:: bash
 
-   # .backlinks
+   # .markdown_linker
    MINDMAP_PAGE_LOC: maps/mind-map.md
 
    # config table
-   backlinks --config MINDMAP_PAGE_LOC=maps/mind-map.md
+   markdown_linker --config MINDMAP_PAGE_LOC=maps/mind-map.md
 
    # flag
-   backlinks --mindmap-page-loc maps/mind-map.md
+   markdown_linker --mindmap-page-loc maps/mind-map.md
 
 Everything at once
 ------------------
 
-A ``.backlinks`` with every key:
+A ``.markdown_linker`` with every key:
 
 .. code-block:: yaml
 
@@ -268,133 +290,63 @@ A ``.backlinks`` with every key:
    BACKLINK_FILE_TYPES: [.md]
    CHANGE_ONLY: false
    TAG_CASE: lower
-   PAGE_TYPES: [note, quote, book, landing, recipe, idea, plan, connection, howto]
+   PAGE_TYPES: [note, quote, book, landing, recipe, idea, plan, connection, howto, chapter]
    DEFAULT_TYPE: note
    IGNORE_TYPE_CHECK: false
    MINDMAP_PAGE_LOC: Mind_Map.md
 
 Every key ``--config`` accepts, stored in one call. Values are parsed as
-YAML. Each key is logged, with a warning for keys that ``.backlinks``
+YAML. Each key is logged, with a warning for keys that ``.markdown_linker``
 already sets:
 
 .. code-block:: text
 
-   $ backlinks --config "BACKLINK_FILE_TYPES=[.md]" CHANGE_ONLY=false TAG_CASE=lower \
-         "PAGE_TYPES=[note, quote, book, landing, recipe, idea, plan, connection, howto]" \
+   $ markdown_linker --config "BACKLINK_FILE_TYPES=[.md]" CHANGE_ONLY=false TAG_CASE=lower \
+         "PAGE_TYPES=[note, quote, book, landing, recipe, idea, plan, connection, howto, chapter]" \
          DEFAULT_TYPE=note IGNORE_TYPE_CHECK=false MINDMAP_PAGE_LOC=Mind_Map.md
-   INFO backlinks.settings: stored BACKLINK_FILE_TYPES = ['.md']
+   INFO markdown_linker.settings: stored BACKLINK_FILE_TYPES = ['.md']
    ...
-   INFO backlinks.settings: stored MINDMAP_PAGE_LOC = 'Mind_Map.md'
+   INFO markdown_linker.settings: stored MINDMAP_PAGE_LOC = 'Mind_Map.md'
 
-   $ backlinks --del-config TAG_CASE DEFAULT_TYPE
-   INFO backlinks.settings: deleted TAG_CASE
-   INFO backlinks.settings: deleted DEFAULT_TYPE
+   $ markdown_linker --del-config TAG_CASE DEFAULT_TYPE
+   INFO markdown_linker.settings: deleted TAG_CASE
+   INFO markdown_linker.settings: deleted DEFAULT_TYPE
 
-Every run flag in one call. With ``--dry-run`` nothing is written:
+Every run flag, with its type and default, is in :doc:`running`. Exit
+codes are listed there too.
+
+Reserved keys
+-------------
+
+``--config`` refuses these (exit code 1, nothing stored):
+
+==================  =========================================================
+Key                 Why
+==================  =========================================================
+``SQLITE_DB_PATH``  The database can't hold its own location. Set it in
+                    ``.markdown_linker`` or pass ``--db``.
+``LAST_UPDATE``     Written by every run: when it finished. ``--change-only``
+                    compares page times against it.
+``LAST_RUN``        Written by every run: its ``RunOptions`` as JSON.
+==================  =========================================================
 
 .. code-block:: text
 
-   $ backlinks /a.md /b.md --root w --db wiki.db --validate-database \
-         --deleted /old.md --types .md --change-only --tag-case lower \
-         --mindmap-page-loc Mind_Map.md --default-type note --dry-run -q
-   DRY RUN: no pages written, no database changes kept.
+   $ markdown_linker --config SQLITE_DB_PATH=x
+   ERROR markdown_linker.main: reserved key(s) ['SQLITE_DB_PATH']: set SQLITE_DB_PATH in .markdown_linker; LAST_UPDATE and LAST_RUN are written by markdown_linker
 
-   Pages: none
+Python
+------
 
-   Tables: none
+.. code-block:: python
 
-Command-line options
---------------------
+   from pathlib import Path
+   from markdown_linker.settings import load_settings, locate
 
-.. list-table::
-   :header-rows: 1
-   :widths: 28 22 14 36
+   dotfile, db_path = locate(None, Path.cwd())     # (--db flag, start folder)
+   settings = load_settings({}, dotfile, db_path)  # {KEY: value}, validated
 
-   * - Option
-     - Type
-     - Default
-     - Meaning
-   * - ``FILES``
-     - zero or more wiki paths
-     - every page
-     - The pages to read, measured from ``ROOT_DIR``: ``/notes/a.md``, not
-       relative to the current folder.
-   * - ``--root``
-     - path
-     - see ``ROOT_DIR``
-     - Wiki root.
-   * - ``--db``
-     - path
-     - see ``SQLITE_DB_PATH``
-     - Database file.
-   * - ``--validate-database``
-     - flag
-     - off
-     - Read every page and forget pages no longer on disk.
-   * - ``--deleted``
-     - one or more wiki paths
-     - none
-     - Pages deleted or moved away (old paths). Their links and backlinks
-       are removed.
-   * - ``--types``
-     - one or more suffixes
-     - ``.md``
-     - ``BACKLINK_FILE_TYPES``.
-   * - ``--change-only``, ``--no-change-only``
-     - flag
-     - not given
-     - ``CHANGE_ONLY`` on / off for this run, over ``.backlinks`` and the
-       database.
-   * - ``--tag-case``
-     - ``keep`` / ``lower`` / ``upper`` / ``proper``
-     - ``keep``
-     - ``TAG_CASE``.
-   * - ``--mindmap-page-loc``
-     - ``.md`` path
-     - none
-     - ``MINDMAP_PAGE_LOC``.
-   * - ``--default-type``
-     - string
-     - none
-     - ``DEFAULT_TYPE``. Not with ``--ignore-type-check``.
-   * - ``--ignore-type-check``, ``--no-ignore-type-check``
-     - flag
-     - not given
-     - ``IGNORE_TYPE_CHECK`` on / off for this run. Not with
-       ``--default-type``.
-   * - ``--dry-run``
-     - flag
-     - off
-     - Write nothing; print what would change. See :doc:`dry_run`.
-   * - ``--wikijs-snippet``
-     - flag
-     - off
-     - Print the mind map viewer for Wiki.js, then exit. Needs no database.
-   * - ``--config``
-     - one or more ``KEY=VALUE``
-     - none
-     - Store settings in the database (values parsed as YAML), then exit.
-   * - ``--del-config``
-     - one or more keys
-     - none
-     - Delete settings from the database, then exit.
-   * - ``-q``, ``--quiet``
-     - flag
-     - off
-     - Only print warnings and errors. Reports and errors still print.
-
-Reserved keys: ``--config`` refuses ``SQLITE_DB_PATH``, ``LAST_UPDATE``
-(when the last run finished) and ``LAST_RUN`` (that run's settings, as JSON).
-The tool writes the last two itself.
-
-Exit codes: 0 ok, 1 settings error or unstaged edits in the hook, 2
-duplicate page ids or bad arguments, 3 pages without a type and no terminal
-(see :doc:`types`).
-
-Generated reference
--------------------
-
-``backlinks --help``, generated from the code on every docs build:
-
-.. literalinclude:: _generated/help.txt
-   :language: text
+``load_settings(cli, dotfile, db_path)`` reads the ``config`` table
+read-only and merges the three layers with ``resolve``. ``edit_config``
+handles ``--config``/``--del-config``. All of them raise ``SettingsError``
+(exit 1) with a message naming the bad key.

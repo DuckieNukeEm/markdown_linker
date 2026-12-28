@@ -1,10 +1,10 @@
-"""Tests for backlinks.sql.PageDB."""
+"""Tests for markdown_linker.sql.PageDB."""
 
 from pathlib import Path
 
 import pytest
 
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.sql import PageDB, SQLite
 
 
 @pytest.fixture

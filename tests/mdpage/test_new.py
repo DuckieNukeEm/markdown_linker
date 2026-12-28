@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.main import RunOptions, run
+from markdown_linker.main import RunOptions, run
 from mdpage.cli import main
 from mdpage.new import NewPageError, render_page, slugify, target_path
 
@@ -257,7 +257,7 @@ def test_cli_bad_type_lists_allowed(
 
 
 def test_cli_accepts_custom_type_from_dotfile(tmp_path: Path) -> None:
-    (tmp_path / ".backlinks").write_text(
+    (tmp_path / ".markdown_linker").write_text(
         "SQLITE_DB_PATH: x.db\nPAGE_TYPES: [note, essay]\n", encoding="utf-8"
     )
     assert main(["new", str(tmp_path / "a.md"), "--type", "essay"]) == 0
@@ -319,10 +319,12 @@ def test_new_pages_are_already_in_backlinks_format(tmp_path: Path) -> None:
     changed = run(str(wiki), str(tmp_path / "w.db"), RunOptions())
     assert changed == ["/beta.md"]
     after = (wiki / "beta.md").read_text()
-    redated = re.sub(  # backlinks re-dates pages it rewrites (frozen clock)
-        r"\ndate: \S+\n",
-        "\ndate: 2026-12-27T15:04:05.123Z\n",
-        before["beta.md"],
+    redated = (
+        re.sub(  # markdown_linker re-dates pages it rewrites (frozen clock)
+            r"\ndate: \S+\n",
+            "\ndate: 2026-12-27T15:04:05.123Z\n",
+            before["beta.md"],
+        )
     )
     assert after == redated.rstrip("\n") + (
         "\n\n# Backlinks\n\n- [Alpha](/alpha.md)\n"

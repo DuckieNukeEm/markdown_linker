@@ -1,11 +1,11 @@
-"""Tests for backlinks.markdown.Page."""
+"""Tests for markdown_linker.markdown.Page."""
 
 from pathlib import Path
 
 import pytest
 
-from backlinks.markdown import Page, link_finder
-from backlinks.yaml import FrontMatterError
+from markdown_linker.markdown import Page, link_finder
+from markdown_linker.yaml import FrontMatterError
 
 # Wiki.js writes empty values as "key: " (trailing space).
 FRONT = """\
@@ -316,6 +316,6 @@ def test_set_type_adds_type_and_keeps_other_lines(tmp_path: Path) -> None:
     ],
 )
 def test_format_link(title: str, path: str, expected: str) -> None:
-    from backlinks.markdown import format_link
+    from markdown_linker.markdown import format_link
 
     assert format_link(title, path) == expected

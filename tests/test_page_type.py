@@ -4,8 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.markdown import Page
-from backlinks.page_type import (
+from markdown_linker.markdown import Page
+from markdown_linker.page_type import (
     MissingTypeError,
     assign_types,
     prompt_type,

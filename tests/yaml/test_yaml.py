@@ -1,8 +1,8 @@
-"""Tests for backlinks.yaml."""
+"""Tests for markdown_linker.yaml."""
 
 import pytest
 
-from backlinks.yaml import (
+from markdown_linker.yaml import (
     DEFAULT_PAGE_TYPES,
     TAG_CASES,
     YAML_FIELDS,
@@ -401,7 +401,7 @@ def test_is_false(value, expected) -> None:
 
 
 def test_parse_front_matter_keeps_dates_and_adds_nothing() -> None:
-    from backlinks.yaml import parse_front_matter
+    from markdown_linker.yaml import parse_front_matter
 
     parsed = parse_front_matter("title: x\ndate: 2026-10-11T17:12:13.033Z\n")
     assert parsed == {"title": "x", "date": "2026-10-11T17:12:13.033Z"}

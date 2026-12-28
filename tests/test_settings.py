@@ -1,10 +1,10 @@
-"""Settings: the .backlinks file, KEY=VALUE parsing and precedence."""
+"""Settings: the .markdown_linker file, KEY=VALUE parsing and precedence."""
 
 from pathlib import Path
 
 import pytest
 
-from backlinks.settings import (
+from markdown_linker.settings import (
     DB_KEY,
     DEFAULTS,
     SettingsError,
@@ -17,7 +17,7 @@ from backlinks.settings import (
 
 
 def write_dotfile(folder: Path, text: str) -> Path:
-    path = folder / ".backlinks"
+    path = folder / ".markdown_linker"
     path.write_text(text, encoding="utf-8")
     return path
 
@@ -35,6 +35,12 @@ def test_find_dotfile_prefers_nearest(tmp_path: Path) -> None:
     inner.mkdir()
     nearest = write_dotfile(inner, f"{DB_KEY}: in.db\n")
     assert find_dotfile(inner) == nearest
+
+
+def test_old_backlinks_dotfile_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / ".backlinks").write_text(f"{DB_KEY}: x.db\n", "utf-8")
+    with pytest.raises(SettingsError, match="rename it to .markdown_linker"):
+        find_dotfile(tmp_path / "a")
 
 
 def test_load_dotfile_resolves_relative_paths(tmp_path: Path) -> None:

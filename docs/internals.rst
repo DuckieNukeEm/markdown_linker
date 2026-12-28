@@ -1,8 +1,8 @@
 How the code works
 ==================
 
-Everything is in ``src/backlinks/``. Start with ``main.run``: it calls the
-rest in order, and reading it top to bottom is the fastest way in.
+Everything is in ``src/markdown_linker/`` (``mdpage`` is in ``src/mdpage/``
+and imports from it). Start with ``main.run``: it calls the rest in order, and reading it top to bottom is the fastest way in.
 
 Code map
 --------
@@ -10,9 +10,10 @@ Code map
 =================  ==========================================================
 Module             What it does
 =================  ==========================================================
-``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI.
+``main.py``        ``run()`` (the pipeline below), ``RunOptions``, the CLI
+                   and its ``report``/``move`` subcommands.
 ``settings.py``    Where settings come from, ``--config``, the help text.
-``hook.py``        ``backlinks-hook``, the git pre-commit hook.
+``hook.py``        ``markdown_linker-hook``, the git pre-commit hook.
 ``book/``          ``Book``: the pages open in this run.
 ``markdown/``      ``Page``: one file, its links and its backlinks section.
 ``yaml/``          Front matter: parse, render, tag case, ``type``.
@@ -22,9 +23,10 @@ Module             What it does
 ``sql/``           ``SQLite`` (thin wrapper), ``PageDB`` (every query),
                    ``schema.py`` (tables and views).
 ``dry_run.py``     Snapshots and diffs for ``--dry-run``.
+``report.py``      ``markdown_linker report``: four SQL checks.
+``move.py``        ``markdown_linker move``: rewrite links, move the file.
 ``mind_map/``      Writes the mind map page; holds the Wiki.js viewer.
 ``utils/``         Path helpers.
-``bck/``           Old code kept for reference. Not packaged, not used.
 =================  ==========================================================
 
 Words you'll see in the code
@@ -63,8 +65,10 @@ The pipeline
 10. Stamp ``LAST_UPDATE`` and commit. This is last, so no page written in
     this run is newer than the stamp, which ``--change-only`` depends on.
 
-A dry run is the same run without step 10. Nothing is committed, so closing
-the connection throws every change away. ``dry_run.py`` snapshots the
+A dry run is the same run against an in-memory copy of the database
+(``SQLite(path, in_memory=True)`` copies the file with ``sqlite3.backup``),
+with no page writes and no step 10. Closing the copy throws every change
+away; the file is never opened for writing. ``dry_run.py`` snapshots the
 tables before and after, on the same connection, and diffs them. That's why
 the report can say exactly which rows would change.
 
@@ -84,6 +88,25 @@ The database
    Settings, ``LAST_RUN`` and ``LAST_UPDATE``. Values are JSON.
 ``mind_map`` (view)
    Page→page and page→tag edges. Rebuilt every time the database is opened.
+
+Schema changes
+~~~~~~~~~~~~~~
+
+There are no migration files. Every time ``SQLite`` opens a database it runs
+``schema.py`` in this order, and each step is safe to repeat:
+
+1. ``CREATE_STATEMENTS``: ``create table if not exists``.
+2. ``MIGRATIONS``: ``(table, column, type)`` tuples; a missing column is
+   added with ``alter table``. Add a tuple here for a new column.
+3. ``ID_MIGRATIONS``: row updates. Today: rename the mind map page's id
+   from ``backlinks-mind-map`` (before the package rename) to
+   ``markdown_linker-mind-map``. Kept on the caller's next commit.
+4. ``VIEW_STATEMENTS``: drop and recreate the views, so they always match
+   the code.
+
+Read-only callers (``report``, ``mdpage search``, settings) use
+``connect_read_only`` and skip all of this, so they see an old database as
+it is until the next run.
 
 The one rule worth memorising: **in** ``linkage``, ``source_id`` **is always
 the page whose file contains the text.** If ``/a.md`` (id A) links to
@@ -118,7 +141,7 @@ Tests and lint
 .. code-block:: bash
 
    ./install.sh --dev
-   .venv/bin/pytest --cov=src/backlinks --cov-report=term-missing
+   .venv/bin/pytest --cov=src --cov-report=term-missing
    .venv/bin/black --check src tests && .venv/bin/isort --check-only src tests
    .venv/bin/flake8 src tests
 

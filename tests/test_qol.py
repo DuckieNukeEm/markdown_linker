@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.main import RunOptions, cli, run
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.main import RunOptions, cli, run
+from markdown_linker.sql import PageDB, SQLite
 
 
 def page(uid: str, title: str, body: str = "", extra: str = "") -> str:
@@ -21,13 +21,13 @@ def page(uid: str, title: str, body: str = "", extra: str = "") -> str:
 
 @pytest.fixture
 def wiki(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """tmp_path/.backlinks -> wiki.db, ROOT_DIR wiki; /a.md links to /b.md."""
+    """tmp_path/.markdown_linker -> wiki.db, ROOT_DIR wiki; /a.md links to /b.md."""
     monkeypatch.chdir(tmp_path)
     root = tmp_path / "wiki"
     root.mkdir()
     (root / "a.md").write_text(page("a", "Alpha", "See [Beta](/b.md).\n"))
     (root / "b.md").write_text(page("b", "Beta", "Just text.\n"))
-    (tmp_path / ".backlinks").write_text(
+    (tmp_path / ".markdown_linker").write_text(
         "SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n"
     )
     return root
@@ -69,12 +69,12 @@ def test_config_still_stores_good_values(wiki: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 2. --no-change-only / --no-ignore-type-check beat .backlinks
+# 2. --no-change-only / --no-ignore-type-check beat .markdown_linker
 # ---------------------------------------------------------------------------
 
 
 def set_dotfile(wiki: Path, extra: str) -> None:
-    (wiki.parent / ".backlinks").write_text(
+    (wiki.parent / ".markdown_linker").write_text(
         "SQLITE_DB_PATH: wiki.db\nROOT_DIR: wiki\n" + extra
     )
 
@@ -177,7 +177,7 @@ def test_dry_run_does_not_create_db(
 def test_settings_read_from_db_without_config_table(tmp_path: Path) -> None:
     import sqlite3
 
-    from backlinks.settings import read_db_config
+    from markdown_linker.settings import read_db_config
 
     sqlite3.connect(tmp_path / "x.db").execute(
         "create table t (a)"
@@ -187,7 +187,7 @@ def test_settings_read_from_db_without_config_table(tmp_path: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 7a. backlinks report
+# 7a. markdown_linker report
 # ---------------------------------------------------------------------------
 
 
@@ -237,12 +237,12 @@ def test_report_without_database_is_an_error(
     wiki: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     assert cli(["report"]) == 1
-    assert "run backlinks first" in caplog.text
+    assert "run markdown_linker first" in caplog.text
     assert not (wiki.parent / "wiki.db").exists()
 
 
 # ---------------------------------------------------------------------------
-# 7b. backlinks move OLD NEW
+# 7b. markdown_linker move OLD NEW
 # ---------------------------------------------------------------------------
 
 

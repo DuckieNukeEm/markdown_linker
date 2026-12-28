@@ -13,8 +13,8 @@ subcommands:
 
 The code is in ``src/mdpage/``: ``cli.py`` (arguments), ``new.py``,
 ``search.py`` and ``link.py``. It imports page parsing, front matter and path
-helpers from ``backlinks`` instead of copying them, so pages ``mdpage``
-writes are already in the form ``backlinks`` expects.
+helpers from ``markdown_linker`` instead of copying them, so pages ``mdpage``
+writes are already in the form ``markdown_linker`` expects.
 
 Exit codes, for all three:
 
@@ -73,7 +73,7 @@ Every option:
      - string, one of the page types
      - empty
      - ``type:``. Case-insensitive. Allowed: the default types plus any
-       ``PAGE_TYPES`` in the nearest ``.backlinks``. Also picks the body
+       ``PAGE_TYPES`` in the nearest ``.markdown_linker``. Also picks the body
        template.
    * - ``--citation``
      - letters only
@@ -100,6 +100,10 @@ Every option:
        ``$EDITOR`` (may include options, e.g. ``code -w``), else
        ``xdg-open``. If the editor can't start, the page is still created,
        a warning is printed, and the exit code is 0.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
 
 The page that call writes:
 
@@ -193,12 +197,12 @@ Every option:
      - Title, tags and page text. Overrides the other three.
    * - ``--root``
      - path
-     - ``ROOT_DIR`` from ``.backlinks``, else LOCATION
+     - ``ROOT_DIR`` from ``.markdown_linker``, else LOCATION
      - The wiki root, ``/`` in the printed links.
    * - ``--db``
      - path
-     - ``SQLITE_DB_PATH`` from ``.backlinks``
-     - The ``backlinks`` database. Opened read-only, never created.
+     - ``SQLITE_DB_PATH`` from ``.markdown_linker``
+     - The ``markdown_linker`` database. Opened read-only, never created.
    * - ``--json``
      - flag
      - off
@@ -208,12 +212,16 @@ Every option:
      - flag
      - off
      - Print one wiki path per line instead of links. Not with ``--json``.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
 
 With none of ``-t``, ``-g``, ``-b`` or ``-a``, the search uses titles and tags
 (``-t -g``). Output is one ``[Title](/path.md)`` link per page, sorted by
 title. No match prints nothing and exits 1.
 
-Titles and tags are only as fresh as the last ``backlinks`` run. A page
+Titles and tags are only as fresh as the last ``markdown_linker`` run. A page
 created or retitled since then is found only by ``-b``. If titles or tags are
 searched and there's no database, the command stops with an error; it never
 returns an empty result in that case. The generated mind map page is always
@@ -253,13 +261,18 @@ Every option:
      - Must exist and be under the wiki root.
    * - ``--root``
      - path
-     - ``ROOT_DIR`` from ``.backlinks``
-     - The wiki root. With no ``--root`` and no ``.backlinks``, it's an
+     - ``ROOT_DIR`` from ``.markdown_linker``
+     - The wiki root. With no ``--root`` and no ``.markdown_linker``, it's an
        error.
+   * - ``-h``, ``--help``
+     - flag
+     -
+     - Print the help, then exit.
 
 The link text is the page's front-matter ``title``, or the file name without
 ``.md``. A path with spaces is wrapped as ``</a b.md>``, the same rule
-``backlinks`` uses for backlinks sections (``backlinks.markdown.format_link``).
+``markdown_linker`` uses for backlinks sections
+(``markdown_linker.markdown.format_link``).
 
 Python entry point: ``mdpage.link.link_for(md_file, root) -> str``.
 

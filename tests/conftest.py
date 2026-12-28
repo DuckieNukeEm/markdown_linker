@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from backlinks import settings
+from markdown_linker import settings
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -20,9 +20,9 @@ def pytest_configure(config: pytest.Config) -> None:
 
 @pytest.fixture(autouse=True)
 def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Pages backlinks rewrites get ``date:`` = now; freeze it."""
+    """Pages markdown_linker rewrites get ``date:`` = now; freeze it."""
     monkeypatch.setattr(
-        "backlinks.main._now",
+        "markdown_linker.main._now",
         lambda: datetime(2026, 12, 27, 15, 4, 5, 123000, tzinfo=timezone.utc),
     )
 

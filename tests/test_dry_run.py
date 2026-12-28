@@ -4,9 +4,14 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.dry_run import DryRunReport, TableChange, diff_tables, render
-from backlinks.main import RunOptions, cli, run
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.dry_run import (
+    DryRunReport,
+    TableChange,
+    diff_tables,
+    render,
+)
+from markdown_linker.main import RunOptions, cli, run
+from markdown_linker.sql import PageDB, SQLite
 
 
 def page_text(uid: str, title: str, body: str = "", tags: str = "t") -> str:

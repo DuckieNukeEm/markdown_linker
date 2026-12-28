@@ -1,58 +1,58 @@
 API reference
 =============
 
-Generated from the docstrings. Start with :func:`backlinks.main.run`.
+Generated from the docstrings. Start with :func:`markdown_linker.main.run`.
 
 Running
 -------
 
-.. automodule:: backlinks.main
+.. automodule:: markdown_linker.main
 
-.. automodule:: backlinks.hook
+.. automodule:: markdown_linker.hook
 
-.. automodule:: backlinks.settings
+.. automodule:: markdown_linker.settings
    :exclude-members: HELP_TEXT
 
 Pages
 -----
 
-.. automodule:: backlinks.book.book
+.. automodule:: markdown_linker.book.book
 
-.. automodule:: backlinks.markdown.markdown
+.. automodule:: markdown_linker.markdown.markdown
 
-.. automodule:: backlinks.yaml.yaml
+.. automodule:: markdown_linker.yaml.yaml
 
-.. automodule:: backlinks.page_type
+.. automodule:: markdown_linker.page_type
 
 Linking
 -------
 
-.. automodule:: backlinks.weave.weave
+.. automodule:: markdown_linker.weave.weave
 
-.. automodule:: backlinks.weave.cleanup
+.. automodule:: markdown_linker.weave.cleanup
 
 Database
 --------
 
-.. automodule:: backlinks.sql.page_db
+.. automodule:: markdown_linker.sql.page_db
 
-.. automodule:: backlinks.sql.sqlite
+.. automodule:: markdown_linker.sql.sqlite
 
 Reports and mind map
 --------------------
 
-.. automodule:: backlinks.dry_run
+.. automodule:: markdown_linker.dry_run
 
-.. automodule:: backlinks.report
+.. automodule:: markdown_linker.report
 
-.. automodule:: backlinks.move
+.. automodule:: markdown_linker.move
 
-.. automodule:: backlinks.mind_map.mind_map
+.. automodule:: markdown_linker.mind_map.mind_map
 
 Utilities
 ---------
 
-.. automodule:: backlinks.utils.paths
+.. automodule:: markdown_linker.utils.paths
 
 mdpage
 ------

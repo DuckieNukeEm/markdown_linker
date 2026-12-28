@@ -1,10 +1,10 @@
-"""Tests for backlinks.utils.paths."""
+"""Tests for markdown_linker.utils.paths."""
 
 from pathlib import Path
 
 import pytest
 
-from backlinks.utils import (
+from markdown_linker.utils import (
     BROKEN,
     OTHER,
     VALID,
@@ -13,7 +13,7 @@ from backlinks.utils import (
     format_rel_path,
     list_files,
 )
-from backlinks.utils.paths import wanted_suffixes, wants_html
+from markdown_linker.utils.paths import wanted_suffixes, wants_html
 
 
 @pytest.fixture

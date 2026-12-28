@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from backlinks.mind_map import (
+from markdown_linker.mind_map import (
     MARKER,
     build_graph,
     parse_page,
@@ -14,7 +14,7 @@ from backlinks.mind_map import (
     wikijs_snippet,
     write_mind_map,
 )
-from backlinks.sql import PageDB, SQLite
+from markdown_linker.sql import PageDB, SQLite
 
 PAGES = [
     {

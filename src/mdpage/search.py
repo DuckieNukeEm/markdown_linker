@@ -1,7 +1,7 @@
 """mdpage search: find pages under a folder.
 
-Titles and tags come from the backlinks database (md_tracker, page_tag), so
-they are as fresh as the last backlinks run. The body is read from the files,
+Titles and tags come from the markdown_linker database (md_tracker, page_tag), so
+they are as fresh as the last markdown_linker run. The body is read from the files,
 and only when asked for (-b or -a). A page matches when every term (case-
 insensitive) appears in at least one chosen field.
 
@@ -16,12 +16,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-from backlinks.markdown import Page
-from backlinks.mind_map import MARKER, MIND_MAP_ID, parse_page
-from backlinks.settings import DB_KEY, find_dotfile, load_dotfile
-from backlinks.sql import connect_read_only
-from backlinks.utils import format_rel_path, list_files
-from backlinks.yaml import FrontMatterError
+from markdown_linker.markdown import Page
+from markdown_linker.mind_map import MARKER, MIND_MAP_ID, parse_page
+from markdown_linker.settings import DB_KEY, find_dotfile, load_dotfile
+from markdown_linker.sql import connect_read_only
+from markdown_linker.utils import format_rel_path, list_files
+from markdown_linker.yaml import FrontMatterError
 
 FIELDS = ("title", "tags", "body")
 DEFAULT_FIELDS = ("title", "tags")
@@ -56,7 +56,7 @@ class _Entry:
 
 
 def find_db(start: Path, db_flag: Optional[str]) -> Path:
-    """--db, else SQLITE_DB_PATH from the nearest .backlinks above ``start``
+    """--db, else SQLITE_DB_PATH from the nearest .markdown_linker above ``start``
     or the current folder. The file must already exist."""
     db_path = Path(db_flag).resolve() if db_flag else None
     for place in () if db_path else (start.resolve(), Path.cwd()):
@@ -66,10 +66,12 @@ def find_db(start: Path, db_flag: Optional[str]) -> Path:
             break
     if db_path is None:
         raise SearchError(
-            "no database: pass --db or create .backlinks with SQLITE_DB_PATH"
+            "no database: pass --db or create .markdown_linker with SQLITE_DB_PATH"
         )
     if not db_path.is_file():
-        raise SearchError(f"database {db_path} not found: run backlinks first")
+        raise SearchError(
+            f"database {db_path} not found: run markdown_linker first"
+        )
     return db_path
 
 
