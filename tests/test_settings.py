@@ -55,10 +55,13 @@ def test_load_dotfile_resolves_relative_paths(tmp_path: Path) -> None:
 
 
 def test_load_dotfile_keeps_absolute_and_expands_home(tmp_path: Path) -> None:
-    path = write_dotfile(tmp_path, f"{DB_KEY}: ~/b.db\nROOT_DIR: /srv/wiki\n")
+    root = tmp_path.parent / "wiki"
+    path = write_dotfile(
+        tmp_path, f"{DB_KEY}: ~/b.db\nROOT_DIR: {root.as_posix()}\n"
+    )
     loaded = load_dotfile(path)
     assert loaded[DB_KEY] == str(Path.home() / "b.db")
-    assert loaded["ROOT_DIR"] == "/srv/wiki"
+    assert loaded["ROOT_DIR"] == str(root)
 
 
 @pytest.mark.parametrize(
