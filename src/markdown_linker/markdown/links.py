@@ -32,7 +32,7 @@ WIKILINK_REGEX = re.compile(
 )
 DEFINITION_REGEX = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))"
-    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$""",
+    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*\r?$""",
     re.M,
 )
 FULL_REFERENCE_REGEX = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")

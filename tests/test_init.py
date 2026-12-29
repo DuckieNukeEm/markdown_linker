@@ -58,7 +58,7 @@ def dotfile(repo: Path) -> dict:
 def test_init_writes_dotfile_hook_and_runs(repo: Path) -> None:
     assert cli(["init"]) == 0
     assert dotfile(repo) == {
-        "SQLITE_DB_PATH": ".git/markdown_linker.db",
+        "SQLITE_DB_PATH": str(Path(".git") / "markdown_linker.db"),
         "ROOT_DIR": "wiki",
     }
     assert os.access(hook_file(repo), os.X_OK)
@@ -102,7 +102,9 @@ def test_init_refuses_existing_dotfile_unless_forced(
     assert "--force" in caplog.text
     assert dotfile(repo) == {"SQLITE_DB_PATH": "x.db"}
     assert cli(["init", "--no-hook", "--no-run", "--force"]) == 0
-    assert dotfile(repo)["SQLITE_DB_PATH"] == ".git/markdown_linker.db"
+    assert dotfile(repo)["SQLITE_DB_PATH"] == str(
+        Path(".git") / "markdown_linker.db"
+    )
 
 
 def test_init_outside_git_skips_hook(

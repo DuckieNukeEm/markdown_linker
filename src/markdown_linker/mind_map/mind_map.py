@@ -33,7 +33,7 @@ YAML = (
     "lock: true\n"  # MINDMAP_PAGE_LOC changes
     "---\n\n"
 )
-_BLOCK_RE = re.compile(r"^```json\n(.*?)^```", re.M | re.S)
+_BLOCK_RE = re.compile(r"^```json\r?\n(.*?)^```", re.M | re.S)
 
 Row = Mapping[str, Any]
 

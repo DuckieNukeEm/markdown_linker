@@ -177,7 +177,7 @@ def test_backlinks_header_inside_code_fence_is_not_a_section(
     path = write(wiki, "/one.md", FRONT + BODY + fenced)
     page = Page.load(path, wiki)
     assert page.backlinks == {}
-    assert fenced in page.content["core"]
+    assert fenced in page.content["core"].replace("\r\n", "\n")
     page.save_to_disk()
     assert path.read_text(encoding="utf-8") == FRONT + BODY + fenced
 

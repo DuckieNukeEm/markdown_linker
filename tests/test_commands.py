@@ -1,6 +1,7 @@
 """Phase 2: subcommands, config get/set/unset/show, unknown keys,
 EXTRA_PAGE_TYPES, TYPE_CHECK, and file paths for FILES / --deleted."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -210,16 +211,17 @@ def test_config_show_lists_every_key_with_its_source(
     assert 'DEFAULT_TYPE = "note"  (from database)' in lines
     assert "CHANGE_ONLY = false  (from default)" in lines
     db = str((wiki.parent / "wiki.db").resolve())
-    assert f'SQLITE_DB_PATH = "{db}"  (from .markdown_linker)' in lines
+    assert (
+        f"SQLITE_DB_PATH = {json.dumps(db)}  (from .markdown_linker)" in lines
+    )
     assert any(line.startswith("TYPE_CHECK = ") for line in lines)
 
 
 def test_config_show_db_flag_is_the_source(wiki: Path, capsys) -> None:
     other = wiki.parent / "other.db"
     assert cli(["config", "show", "--db", str(other)]) == 0
-    assert f'SQLITE_DB_PATH = "{other}"  (from flag)' in (
-        capsys.readouterr().out.splitlines()
-    )
+    lines = capsys.readouterr().out.splitlines()
+    assert f"SQLITE_DB_PATH = {json.dumps(str(other))}  (from flag)" in lines
 
 
 # ---------------------------------------------------------------------------
