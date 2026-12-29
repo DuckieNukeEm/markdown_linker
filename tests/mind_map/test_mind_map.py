@@ -74,6 +74,7 @@ def test_render_page_has_wiki_js_front_matter_and_one_json_block() -> None:
     assert "published: true\n" in text
     assert len(re.findall(r"^```", text, re.M)) == 2
     assert parse_page(text) == build_graph(PAGES, EDGES)
+    assert parse_page(text.replace("\n", "\r\n")) == build_graph(PAGES, EDGES)
 
 
 def test_render_page_keeps_fence_safe_titles() -> None:

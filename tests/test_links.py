@@ -38,14 +38,31 @@ def test_link_finder_reads_wikilinks(text: str, expected: dict) -> None:
     assert link_finder(text) == expected
 
 
-def test_link_finder_reads_reference_links_in_all_three_forms() -> None:
+def test_leading_code_span_does_not_hide_later_links() -> None:
+    text = "  ```[fake](/f.md)``` [real](/r.md)\r\n[[Beta]]\r\n"
+    assert link_finder(text) == {"/r.md": "real", "[[Beta]]": "Beta"}
+
+
+def test_mismatched_backtick_runs_leave_links_visible() -> None:
+    assert link_finder("````[real](/r.md)```") == {"/r.md": "real"}
+
+
+def test_tilde_fence_can_have_backticks_in_its_info_string() -> None:
+    text = "~~~md `example`\n[[Hidden]]\n~~~\n[[Beta]]"
+    assert link_finder(text) == {"[[Beta]]": "Beta"}
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_link_finder_reads_reference_links_in_all_three_forms(
+    newline: str,
+) -> None:
     text = (
         "See [the beta][b], [Gamma][] and [Delta].\n"
         "Not a link: [nothing], [x] - [ ] task.\n\n"
         "[B]: /beta.md 'tip'\n"
         "[gamma]: <gam ma.md>\n"
         "[delta]: ../delta.md\n"
-    )
+    ).replace("\n", newline)
     assert link_finder(text) == {
         "/beta.md": "the beta",
         "gam ma.md": "Gamma",
@@ -205,6 +222,21 @@ def test_links_are_stored_resolved_and_valid(wiki: Path) -> None:
         ("/notes/beta.md", "Valid"),
         ("/notes/gamma.md", "Valid"),
     }
+
+
+def test_leading_code_span_preserves_backlinks_on_rerun(wiki: Path) -> None:
+    beta = wiki / "notes" / "beta.md"
+    body = "```[[Example]]```\n\n[Gamma](gamma.md)\n"
+    beta.write_text(page("b", "Beta", body))
+
+    _run(wiki)
+    before = beta.read_text()
+    _run(wiki)
+
+    assert beta.read_text() == before
+    assert before.count("# Backlinks\n") == 1
+    assert body in before
+    assert "- [Beta](/notes/beta.md)" in backlinks_of(wiki / "notes/gamma.md")
 
 
 def test_a_second_run_changes_nothing(wiki: Path) -> None:
