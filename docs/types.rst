@@ -5,7 +5,7 @@ Every page should say what kind of page it is with ``type:`` in its front
 matter. The type is stored in the database, coloured in the
 :doc:`mind_map`, listed by ``markdown_linker report`` when missing, and
 picks the template in ``mdpage new``. The check is in
-``src/markdown_linker/page_type.py``.
+``src/markdown_linker/pipeline/page_type.py``.
 
 Example
 -------

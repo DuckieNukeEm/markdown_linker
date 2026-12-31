@@ -1,4 +1,5 @@
-"""End-to-end runs of markdown_linker.main.run against a temporary wiki."""
+"""End-to-end runs of markdown_linker.pipeline.run.run against a temporary
+wiki."""
 
 import dataclasses
 import os
@@ -8,8 +9,8 @@ from pathlib import Path
 import pytest
 
 from markdown_linker.book import DuplicateIdError
+from markdown_linker.generated.mind_map import parse_page
 from markdown_linker.main import RunOptions, cli, run, select_files
-from markdown_linker.mind_map import parse_page
 from markdown_linker.sql import PageDB, SQLite
 
 
@@ -904,7 +905,7 @@ def test_locked_page_keeps_its_date(wiki: Wiki) -> None:
 
 
 def test_real_clock_is_utc(monkeypatch: pytest.MonkeyPatch) -> None:
-    import markdown_linker.main
+    import markdown_linker.pipeline.run
 
     monkeypatch.undo()  # drop the frozen clock from conftest.py
-    assert markdown_linker.main._now().utcoffset().total_seconds() == 0
+    assert markdown_linker.pipeline.run._now().utcoffset().total_seconds() == 0

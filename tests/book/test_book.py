@@ -43,14 +43,14 @@ def page_db(tmp_path: Path):
 def test_populate_binds_pages_by_wiki_path(wiki: Path) -> None:
     book = Book([str(wiki / "a.md"), "/b.md"], str(wiki))
     book.populate()
-    assert sorted(book.binding) == ["/a.md", "/b.md"]
+    assert sorted(book.pages_by_path) == ["/a.md", "/b.md"]
 
 
 def test_populate_skips_bad_front_matter(wiki: Path) -> None:
     write(wiki, "/bad.md", "---\ntags: a: b\n---\n")
     book = Book(["/a.md", "/bad.md"], str(wiki))
     book.populate()
-    assert list(book.binding) == ["/a.md"]
+    assert list(book.pages_by_path) == ["/a.md"]
     assert book.skipped == ["/bad.md"]
 
 
@@ -61,7 +61,7 @@ def test_get_page_by_id_path_and_unopened_file(wiki: Path) -> None:
     assert book.get_page("/a.md").unique_id == "a"
     opened = book.get_page("/b.md")
     assert opened.unique_id == "b"
-    assert "/b.md" in book.binding
+    assert "/b.md" in book.pages_by_path
 
 
 def test_get_page_missing_returns_none(wiki: Path) -> None:
@@ -85,11 +85,11 @@ def test_get_page_raises_when_opened_page_duplicates_id(wiki: Path) -> None:
         book.get_page("/copy.md")
 
 
-def test_pre_weave_maps_ids_to_links(wiki: Path) -> None:
+def test_links_on_disk_maps_ids_to_links(wiki: Path) -> None:
     book = Book(["/a.md", "/b.md"], str(wiki))
     book.populate()
-    assert book.pre_weave() == {"a": {"/b.md": "B"}, "b": {}}
-    assert book.pre_weave(["b"]) == {"b": {}}
+    assert book.links_on_disk() == {"a": {"/b.md": "B"}, "b": {}}
+    assert book.links_on_disk(["b"]) == {"b": {}}
 
 
 def test_save_updates_writes_only_changed_pages(wiki: Path) -> None:
@@ -179,7 +179,7 @@ def test_excluded_page_is_never_opened(wiki: Path) -> None:
     write(wiki, "/map.md", "---\ntitle: Mind Map\n---\n")
     book = Book(["/a.md", "/map.md"], str(wiki), excluded=("/map.md",))
     book.populate()
-    assert list(book.binding) == ["/a.md"]
+    assert list(book.pages_by_path) == ["/a.md"]
     assert book.get_page("/map.md") is None
 
 

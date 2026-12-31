@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from markdown_linker.generated.mind_map import build_graph, render_page
 from markdown_linker.main import RunOptions, run
-from markdown_linker.mind_map import build_graph, render_page
 from mdpage.cli import main
 
 

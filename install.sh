@@ -12,8 +12,8 @@ PYTHON="${PYTHON:-python3}"
 EXTRAS=""
 [[ "${1:-}" == "--dev" ]] && EXTRAS="[dev]"
 
-if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))'; then
-    echo "error: Python 3.9+ required ($("$PYTHON" --version 2>&1))" >&2
+if ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))'; then
+    echo "error: Python 3.10+ required ($("$PYTHON" --version 2>&1))" >&2
     exit 1
 fi
 

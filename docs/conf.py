@@ -16,6 +16,7 @@ DOCS = Path(__file__).parent
 sys.path.insert(0, str(DOCS.parent / "src"))
 
 from markdown_linker import hook, main  # noqa: E402  (needs src on sys.path)
+from markdown_linker.commands import cli as main_cli  # noqa: E402
 from markdown_linker.yaml import DEFAULT_PAGE_TYPES  # noqa: E402
 from mdpage import cli as mdpage_cli  # noqa: E402
 
@@ -34,7 +35,7 @@ html_theme_options = {
 
 GENERATED = DOCS / "_generated"
 GENERATED.mkdir(exist_ok=True)
-(GENERATED / "help.txt").write_text(main._parser().format_help())
+(GENERATED / "help.txt").write_text(main_cli._parser().format_help())
 (GENERATED / "hook_help.txt").write_text(hook._parser().format_usage())
 (GENERATED / "mdpage_help.txt").write_text(mdpage_cli._parser().format_help())
 

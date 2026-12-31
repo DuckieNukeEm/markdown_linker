@@ -3,8 +3,11 @@ Maintenance: report, move, delete and mentions
 
 Four subcommands for looking after a wiki. All of them find
 ``.markdown_linker`` and the database the same way a normal run does. The
-code is in ``src/markdown_linker/report.py``, ``move.py`` (move and delete),
-``mentions.py`` and ``page_cli.py`` (the command lines of the last three).
+code is in ``src/markdown_linker/commands/report.py``,
+``src/markdown_linker/markdown/edits/move.py`` (move and delete),
+``src/markdown_linker/markdown/edits/mentions.py`` and
+``src/markdown_linker/commands/page_cli.py`` (the command lines of the last
+three).
 
 markdown_linker report
 ----------------------
@@ -40,7 +43,7 @@ Every option:
 
 .. code-block:: bash
 
-   markdown_linker report --db .git/backlinks.db --json --fail-on broken,case-tags --refresh
+   markdown_linker report --db .git/markdown_linker.db --json --fail-on broken,case-tags --refresh
 
 .. list-table::
    :header-rows: 1
@@ -100,7 +103,7 @@ bad ``--fail-on`` name), 4 (a ``--fail-on`` check found something). With
 
 The generated mind map page is left out of all four. The results are only as
 fresh as the last ``markdown_linker`` run. Python entry points:
-``markdown_linker.report.report(db_path)`` returns ``[(key, title,
+``markdown_linker.commands.report.report(db_path)`` returns ``[(key, title,
 [items])]``; ``render()`` formats it as text, ``as_json()`` as JSON, and
 ``failing(sections, keys)`` lists the keys that found something.
 
@@ -197,10 +200,11 @@ What it does, in order:
    new path.
 
 Exit codes: 0 (moved, or the dry run printed), 1 (a check in step 1
-failed, or a settings error), 2 (bad arguments). The follow-up run in step 5
+failed, or a settings error), 2 (bad arguments, or two pages share an
+``id``: checked before any file changes). The follow-up run in step 5
 never prompts for types.
 
-Python entry points: ``markdown_linker.move.plan_move(root, old, new,
+Python entry points: ``markdown_linker.markdown.edits.move.plan_move(root, old, new,
 skip=())`` returns ``(rewrites, locked)`` and changes nothing; ``skip`` is
 wiki paths (pages or folders) not to scan. ``apply_move(root, old, new,
 rewrites)`` writes the pages and moves the file.
@@ -290,9 +294,10 @@ PAGE marked as deleted, so backlinks to and from it go away. The run never
 prompts for types.
 
 Exit codes: 0 (deleted, or the dry run printed), 1 (PAGE doesn't exist, or
-a settings error), 2 (bad arguments).
+a settings error), 2 (bad arguments, or two pages share an ``id``; nothing
+is changed).
 
-Python entry points: ``markdown_linker.move.plan_delete(root, page,
+Python entry points: ``markdown_linker.markdown.edits.move.plan_delete(root, page,
 skip=())`` returns an ``EditPlan`` (``rewrites``, ``locked``; each a
 ``Rewrite(path, text, links)`` with the unlinked text) and changes nothing.
 ``apply_delete(root, page, rewrites)`` writes the pages and deletes the
@@ -372,9 +377,10 @@ How a mention is found:
 * Each page lists the first mention of each title only, with its line in
   the file (front matter counted). ``--fix`` links that one.
 
-Exit codes: 0 (listed, or fixed), 1 (a settings error), 2 (bad arguments).
+Exit codes: 0 (listed, or fixed), 1 (a settings error), 2 (bad arguments,
+or two pages share an ``id``; nothing is changed).
 
-Python entry points: ``markdown_linker.mentions.find_mentions(root,
+Python entry points: ``markdown_linker.markdown.edits.mentions.find_mentions(root,
 min_length=4, skip=())`` returns ``Mention(page, title, target, line, start,
 end)`` items; ``fix_mentions(root, mentions)`` returns the ``Rewrite`` for
 each page, without writing.

@@ -1,6 +1,6 @@
 """YAML front matter parsing and rendering."""
 
-from markdown_linker.yaml.yaml import (
+from markdown_linker.yaml.front_matter import (
     DEFAULT_PAGE_TYPES,
     GENERATED_ID_PREFIX,
     TAG_CASES,

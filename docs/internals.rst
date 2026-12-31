@@ -27,7 +27,7 @@ Module             What it does
                    reference) with its position.
 ``yaml/``          Front matter: parse, render, tag case, ``type``.
 ``page_type.py``   The missing-type check: prompt, default, or fail.
-``weave/``         Makes links, ``linkage`` rows and backlinks sections
+``sync/``          Makes links, ``linkage`` rows and backlinks sections
                    agree. ``cleanup.py`` handles deleted pages,
                    ``decorate.py`` the ``BACKLINK_CONTEXT`` and
                    ``BACKLINK_GROUP_BY_TYPE`` section layouts.
@@ -57,11 +57,11 @@ Words you'll see in the code
 *wiki path*
    A path from the wiki root starting with ``/`` (``/Food/Cake.md``). Paths
    are stored this way; absolute paths are only built when a file is opened.
-*book*, *binding*
+*book*, *pages_by_path*
    The pages open in one run, and its ``{wiki path: Page}`` dict.
-*weave*
+*sync_links*
    Making ``linkage`` and every backlinks section match the links on disk.
-*strand*
+*links of deleted pages*
    Every ``linkage`` row owned by, or pointing at, a deleted page.
 
 The pipeline
@@ -76,7 +76,7 @@ The pipeline
 3. Check page types (``_check_types``). It can stop the run, which is why it
    comes before anything is written.
 4. With ``--validate-database``, forget pages that are gone from disk.
-5. With ``--deleted``, remove the deleted pages' links (``remove_strand``),
+5. With ``--deleted``, remove the deleted pages' links (``remove_links_of_deleted_pages``),
    *then* their ``md_tracker`` rows (``remove_md``). The order matters: the
    links are found through those rows.
 6. With ``BACKLINK_CONTEXT`` or ``BACKLINK_GROUP_BY_TYPE``, open every
@@ -84,7 +84,7 @@ The pipeline
 7. ``book.validate``: bring ``md_tracker`` and ``page_tag`` in line with the
    open pages. It returns the pages whose title changed; with
    ``PROPAGATE_TITLES``, ``propagate_titles`` retitles links to them.
-8. ``weave``: record the backlinks already in files, work out what's
+8. ``sync_links``: record the backlinks already in files, work out what's
    missing or stale, then apply it. Then ``decorate_backlinks`` sets each
    section's context lines and type groups.
 9. ``book.validate`` again, to refresh link counts.
@@ -161,7 +161,7 @@ in the database:
 
 .. code-block:: bash
 
-   sqlite3 .git/backlinks.db \
+   sqlite3 .git/markdown_linker.db \
      "select * from linkage where source_id = '<page id>'"
 
 ``config.LAST_RUN`` shows exactly what the last run was asked to do.

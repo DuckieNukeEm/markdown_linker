@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from markdown_linker import settings
+from markdown_linker.config import settings
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -22,7 +22,7 @@ def pytest_configure(config: pytest.Config) -> None:
 def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pages markdown_linker rewrites get ``date:`` = now; freeze it."""
     monkeypatch.setattr(
-        "markdown_linker.main._now",
+        "markdown_linker.pipeline.run._now",
         lambda: datetime(2026, 12, 27, 15, 4, 5, 123000, tzinfo=timezone.utc),
     )
 

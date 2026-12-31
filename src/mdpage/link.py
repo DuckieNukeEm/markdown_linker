@@ -9,8 +9,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Optional
 
+from markdown_linker.config.settings import ROOT_KEY, find_dotfile, load_dotfile
 from markdown_linker.markdown import Page, format_link
-from markdown_linker.settings import ROOT_KEY, find_dotfile, load_dotfile
 from markdown_linker.utils import format_abs_path
 
 

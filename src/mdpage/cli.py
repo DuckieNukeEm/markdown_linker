@@ -13,8 +13,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Optional
 
+from markdown_linker.config.settings import SettingsError
 from markdown_linker.markdown import format_link
-from markdown_linker.settings import SettingsError
+from markdown_linker.sql import DatabaseError
+from markdown_linker.yaml import FrontMatterError
 from mdpage.link import LinkError, find_root, link_for
 from mdpage.new import NewPageError, new_page, open_in_editor
 from mdpage.search import (
@@ -157,6 +159,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return _run_search(args)
         print(link_for(args.md_file, find_root(args.md_file, args.root)))
         return 0
-    except (NewPageError, LinkError, SearchError, SettingsError) as exc:
+    except (
+        NewPageError,
+        LinkError,
+        SearchError,
+        SettingsError,
+        FrontMatterError,
+        DatabaseError,
+    ) as exc:
         print(f"mdpage: error: {exc}", file=sys.stderr)
         return 1

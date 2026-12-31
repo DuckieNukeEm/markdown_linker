@@ -2,10 +2,10 @@ Pages, links and front matter
 =============================
 
 What ``markdown_linker`` reads in a page, and what it writes. The parsing is
-in ``src/markdown_linker/markdown/markdown.py`` (``Page``),
+in ``src/markdown_linker/markdown/page.py`` (``Page``),
 ``src/markdown_linker/markdown/links.py`` (finding links),
 ``src/markdown_linker/utils/paths.py`` (``resolve_link``) and
-``src/markdown_linker/yaml/yaml.py`` (front matter).
+``src/markdown_linker/yaml/front_matter.py`` (front matter).
 
 Example
 -------
@@ -112,10 +112,15 @@ disk.
      - recorded as written, as broken (the file is ``honda.md``); listed by
        ``markdown_linker report``
 
-The text in the page is never changed by a run; only ``move`` rewrites
-links, keeping each one's form (relative stays relative, no ``.md`` stays
-without, wikilinks get the new file name). Backlinks sections always use
-``[Title](/absolute/path.md)``, e.g. ``[Alpha](/alpha.md)``.
+A run never changes the links in a page's text, with one exception:
+``PROPAGATE_TITLES`` swaps link text that was exactly a page's old title for
+its new one. The commands that rewrite links are ``move`` (keeping each
+one's form: relative stays relative, no ``.md`` stays without, wikilinks get
+the new file name), ``delete --unlink`` (each link becomes its text) and
+``mentions --fix`` (a mention becomes a link). Backlinks sections always use
+``[Title](/absolute/path.md)``, e.g. ``[Alpha](/alpha.md)``. ``[``, ``]``
+and ``\`` in a title are escaped there (``[Cake \[draft\]](/Food/Cake.md)``), so the
+line reads back as the same title.
 
 The backlinks section
 ---------------------
@@ -156,8 +161,8 @@ are added; keys already there are written back exactly as you wrote them.
    * - ``title``
      - string
      - no
-     - Link text in other pages' backlinks sections. Without it, the file
-       name is used.
+     - Link text in other pages' backlinks sections. Without it, the full
+       wiki path is used: ``- [/Cars/honda.md](/Cars/honda.md)``.
    * - ``tags``
      - comma-separated string
      - no

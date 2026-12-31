@@ -16,12 +16,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
+from markdown_linker.config.settings import DB_KEY, find_dotfile, load_dotfile
+from markdown_linker.generated.mind_map import MARKER, MIND_MAP_ID, parse_page
 from markdown_linker.markdown import Page
-from markdown_linker.mind_map import MARKER, MIND_MAP_ID, parse_page
-from markdown_linker.settings import DB_KEY, find_dotfile, load_dotfile
 from markdown_linker.sql import connect_read_only
 from markdown_linker.utils import format_rel_path, list_files
-from markdown_linker.yaml import FrontMatterError
+from markdown_linker.yaml import FrontMatterError, is_generated
 
 FIELDS = ("title", "tags", "body")
 DEFAULT_FIELDS = ("title", "tags")
@@ -109,8 +109,9 @@ def _is_mind_map(page: Page) -> bool:
 
 def file_entries(location: Path, root: Path) -> dict[str, _Entry]:
     """Title (from front matter) and body of every page file under
-    ``location``. Hidden folders (.git) and the generated mind map page are
-    skipped; pages with bad front matter are skipped with a warning."""
+    ``location``. Hidden folders (.git) and generated pages (mind map, tag
+    pages) are skipped; pages with bad front matter are skipped with a
+    warning."""
     entries = {}
     for file in list_files(location.resolve(), root, is_markdown=True):
         try:
@@ -118,7 +119,7 @@ def file_entries(location: Path, root: Path) -> dict[str, _Entry]:
         except FrontMatterError as exc:
             log.warning("skipping %s", exc)
             continue
-        if not _is_mind_map(page):
+        if not (_is_mind_map(page) or is_generated(page.front_matter)):
             title = page.front_matter.get("title")
             entries[page.rel_path] = _Entry(
                 title="" if title is None else str(title),

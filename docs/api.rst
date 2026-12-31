@@ -10,7 +10,7 @@ Running
 
 .. automodule:: markdown_linker.hook
 
-.. automodule:: markdown_linker.settings
+.. automodule:: markdown_linker.config.settings
    :exclude-members: HELP_TEXT
 
 Pages
@@ -18,20 +18,20 @@ Pages
 
 .. automodule:: markdown_linker.book.book
 
-.. automodule:: markdown_linker.markdown.markdown
+.. automodule:: markdown_linker.markdown.page
 
 .. automodule:: markdown_linker.markdown.links
 
-.. automodule:: markdown_linker.yaml.yaml
+.. automodule:: markdown_linker.yaml.front_matter
 
-.. automodule:: markdown_linker.page_type
+.. automodule:: markdown_linker.pipeline.page_type
 
 Linking
 -------
 
-.. automodule:: markdown_linker.weave.weave
+.. automodule:: markdown_linker.sync.sync_links
 
-.. automodule:: markdown_linker.weave.cleanup
+.. automodule:: markdown_linker.sync.cleanup
 
 Database
 --------
@@ -43,13 +43,13 @@ Database
 Reports and mind map
 --------------------
 
-.. automodule:: markdown_linker.dry_run
+.. automodule:: markdown_linker.pipeline.dry_run
 
-.. automodule:: markdown_linker.report
+.. automodule:: markdown_linker.commands.report
 
-.. automodule:: markdown_linker.move
+.. automodule:: markdown_linker.markdown.edits.move
 
-.. automodule:: markdown_linker.mind_map.mind_map
+.. automodule:: markdown_linker.generated.mind_map.mind_map
 
 Utilities
 ---------

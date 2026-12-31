@@ -26,7 +26,7 @@ but not linked. See `docs/maintenance.rst`.
 
 ## Install
 
-Requires Python 3.9+. Installs the `markdown_linker` command.
+Requires Python 3.10+. Installs the `markdown_linker` command.
 
 ```bash
 pip install git+https://github.com/DuckieNukeEm/markdown_linker.git  # from GitHub
@@ -163,7 +163,8 @@ WHERE SETTINGS COME FROM  (first match wins)
   An unknown key in 2 or 3 is an error.
 
 .markdown_linker  (YAML mapping; relative paths resolve against its folder)
-  SQLITE_DB_PATH: .git/backlinks.db      required
+  SQLITE_DB_PATH: .git/markdown_linker.db
+                                         required
   ROOT_DIR: .                            optional (default: its folder)
   BACKLINK_FILE_TYPES: [.md, .html]      optional
   CHANGE_ONLY: false                     optional
@@ -319,31 +320,41 @@ file (also `-e json`, `dot`, `graphml`; see `docs/mind_map.rst`).
 
 ## Code map
 
-All code is in `src/markdown_linker/`. Read `main.run` first, since it calls everything else
+The linker is in `src/markdown_linker/`; the `mdpage` command (new, search, link)
+is in `src/mdpage/` and uses it. Read `main.run` first, since it calls everything else
 in order.
 
 | Module | What it does |
 |---|---|
-| `main.py` | `run()` (the pipeline below), `RunOptions`, the `markdown_linker` CLI. |
+| `main.py` | `run()` (the pipeline below), `RunOptions`, the `markdown_linker` CLI and its subcommand table. |
+| `page_cli.py` | The `move`, `delete` and `mentions` commands: edit pages' text, then run over the pages touched. |
+| `install.py` | `init` and `hook install`: write `.markdown_linker`, the pre-commit hook, the GitHub Action. |
+| `page_type.py` | Pages with no `type:`: ask for one, apply `DEFAULT_TYPE`, or fail. |
+| `dry_run.py` | The `--dry-run` report: pages and table rows a run would change. |
+| `report.py` | `report`: broken links, orphans, case-twin tags, untyped pages (read-only). |
+| `move.py` | `move` and `delete`: find and rewrite every link to a page, then move or delete it. |
+| `mentions.py` | `mentions`: other pages' titles written but not linked; `--fix` links them. |
+| `titles.py` | `PROPAGATE_TITLES`: link text equal to an old title gets the new one. |
+| `tag_pages.py` | `TAG_PAGES_DIR`: one generated page per tag. |
+| `export.py` | `mindmap --export`: the graph as json, dot, graphml or html. |
 | `settings.py` | Where settings come from: `.markdown_linker`, the `config` table, defaults. Key checks, and `config set` / `unset` / `show`. |
 | `hook.py` | `markdown_linker-hook`: the git pre-commit hook. |
 | `book/` | `Book`: the pages open in this run. |
 | `markdown/` | `Page`: one markdown file, with its links and its backlinks section. |
 | `yaml/` | Front matter parsing and rendering, tag case, page `type`. |
 | `sql/` | `SQLite` (a thin, identifier-checked wrapper), `PageDB` (every query), `schema.py` (tables and views). |
-| `mind_map/` | Renders the `mind_map` view into the generated Wiki.js page (`MINDMAP_PAGE_LOC`). |
-| `weave/` | Syncs links, `linkage` rows and backlinks sections (`weave.py`), and cleans up deleted pages (`cleanup.py`). |
+| `mind_map/` | Renders the `mind_map` view into the generated Wiki.js page (`MINDMAP_PAGE_LOC`); `cli.py` is the `mindmap` command. |
+| `sync/` | Syncs links, `linkage` rows and backlinks sections (`sync_links.py`), and cleans up deleted pages (`cleanup.py`). |
 | `utils/` | Path helpers: wiki-root paths, listing files, link status. |
-| `bck/` | Old code kept for reference. Not packaged, not used. |
 
 ### Glossary
 
 - **page**: one markdown file (`Page`).
 - **book**: the pages open in one run (`Book`).
-- **binding**: the book's `{wiki path: Page}` dict.
-- **weave**: make `linkage` and every backlinks section match the links on disk.
-- **pre_weave**: each open page's links as found on disk: `{page id: {link: title}}`.
-- **strand**: every `linkage` row owned by, or pointing at, a deleted page.
+- **pages_by_path**: the book's `{wiki path: Page}` dict.
+- **sync_links**: make `linkage` and every backlinks section match the links on disk.
+- **links_on_disk**: each open page's links as found on disk: `{page id: {link: title}}`.
+- **links of deleted pages** (`remove_links_of_deleted_pages`): every `linkage` row owned by, or pointing at, a deleted page.
 - **wiki path**: a path from the wiki root, starting with `/` (`/not/ted.md`).
 
 ### Tables and views
@@ -366,12 +377,12 @@ in order.
    YAML are skipped.
 3. `book.check_ids`: stop before changing anything if two pages share an id.
 4. `validate_book` (`--validate-database` only): forget pages that are gone from disk.
-5. `remove_strand`, then `remove_md` (`--deleted`). `remove_strand` runs first because
+5. `remove_links_of_deleted_pages`, then `remove_md` (`--deleted`). It runs first because
    it finds a deleted page's links through the page's `md_tracker` row.
 6. `book.validate`: bring `md_tracker` and `page_tag` in line with the open pages.
-7. `weave`: in three passes, record the backlinks already in files, plan the
+7. `sync_links`: in three passes, record the backlinks already in files, plan the
    differences, then apply them.
-8. `book.validate` again: refresh the link counts after the weave.
+8. `book.validate` again: refresh the link counts after `sync_links`.
 9. `book.save_updates`: write the changed pages, unless it's a dry run. Then
    `write_mind_map` (only with `MINDMAP_PAGE_LOC`): rewrite the mind map page if the
    graph changed. `Book` never opens that page, so it never gets an id or backlinks.

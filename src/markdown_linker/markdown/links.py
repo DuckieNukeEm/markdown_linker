@@ -23,7 +23,7 @@ from markdown_linker.markdown.code import _blank, mask_code
 # [title](target) where target is <anything> or a run of non-space chars
 # with balanced parentheses, optionally followed by a "tooltip".
 LINK_REGEX = re.compile(
-    r"\[([^\]]+)\]\(\s*"
+    r"\[((?:\\.|[^\\\]])+)\]\(\s*"
     r"(?:<([^>\n]+)>|((?:[^\s()]|\([^\s()]*\))+))"
     r"""(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)"""
 )
@@ -32,11 +32,24 @@ WIKILINK_REGEX = re.compile(
 )
 DEFINITION_REGEX = re.compile(
     r"^ {0,3}\[([^\]\n]+)\]:[ \t]*(?:<([^>\n]+)>|(\S+))"
-    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$""",
+    r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*(?=\r?$)""",
     re.M,
 )
 FULL_REFERENCE_REGEX = re.compile(r"\[([^\]\n]+)\]\[([^\]\n]*)\]")
 SHORTCUT_REFERENCE_REGEX = re.compile(r"(?<![\]\\])\[([^\]\n]+)\](?![\[(:])")
+
+_ESCAPED = re.compile(r"\\([\\\[\]])")
+
+
+def escape_title(title: str) -> str:
+    """``A [x]`` -> ``A \\[x\\]``: safe as link text (``\\`` doubled too)."""
+    return re.sub(r"([\\\[\]])", r"\\\1", title)
+
+
+def unescape_title(text: str) -> str:
+    """Undo escape_title: ``A \\[x\\]`` -> ``A [x]``."""
+    return _ESCAPED.sub(r"\1", text)
+
 
 INLINE, WIKI, DEFINITION, REFERENCE = (
     "inline",
@@ -140,7 +153,7 @@ def link_finder(text: str) -> dict[str, str]:
     """{target as written: title} for every link in ``text`` (code
     excluded; a trailing tooltip dropped; definitions aren't links)."""
     return {
-        link.raw: link.title
+        link.raw: unescape_title(link.title)
         for link in find_links(text)
         if link.kind != DEFINITION
     }

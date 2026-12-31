@@ -279,10 +279,12 @@ class PageDB:
         """{page id: {source path: source title}} for backlinks to the page."""
         return _group(self._in(PULL_BACKLINKS, unique_ids, "ids"))
 
-    def pull_weave_rows(self, unique_ids: Sequence[str]) -> list[Row]:
+    def pull_sync_rows(self, unique_ids: Sequence[str]) -> list[Row]:
         return self._in(WEAVE_QUERY, unique_ids, "ids")
 
-    def pull_strand_rows(self, relative_paths: Sequence[str]) -> list[Row]:
+    def pull_deleted_page_rows(
+        self, relative_paths: Sequence[str]
+    ) -> list[Row]:
         return self._in(STRAND_QUERY, relative_paths, "paths")
 
     def stamp_last_update(self) -> None:

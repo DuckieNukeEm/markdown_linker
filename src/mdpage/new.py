@@ -21,7 +21,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Optional
 
-from markdown_linker.settings import (
+from markdown_linker.config.settings import (
     DB_KEY,
     DEFAULT_TYPE_KEY,
     PAGE_TYPES_KEY,

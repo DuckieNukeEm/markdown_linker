@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from markdown_linker.config.settings import SettingsError, resolve
 from markdown_linker.main import cli
-from markdown_linker.settings import SettingsError, resolve
 from markdown_linker.sql import PageDB, SQLite
 
 

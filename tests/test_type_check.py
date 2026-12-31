@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from markdown_linker.dry_run import DryRunReport, render
 from markdown_linker.main import RunOptions, cli, run
-from markdown_linker.page_type import MissingTypeError
+from markdown_linker.pipeline.dry_run import DryRunReport, render
+from markdown_linker.pipeline.page_type import MissingTypeError
 from markdown_linker.sql import PageDB, SQLite
 
 pytestmark = pytest.mark.type_check_on  # TYPE_CHECK true for the CLI
@@ -188,7 +188,9 @@ def test_cli_default_type_applies_with_check_off(wiki: Path) -> None:
 def test_cli_prompts_when_interactive(
     wiki: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("markdown_linker.main._interactive", lambda: True)
+    monkeypatch.setattr(
+        "markdown_linker.commands.cli._interactive", lambda: True
+    )
     monkeypatch.setattr("builtins.input", lambda *a: "2")
     assert cli(["--root", str(wiki), "--db", str(db(wiki)), "-q"]) == 0
     assert "type: quote\n" in (wiki / "a.md").read_text()
@@ -199,7 +201,9 @@ def test_cli_quit_at_prompt_changes_nothing(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    monkeypatch.setattr("markdown_linker.main._interactive", lambda: True)
+    monkeypatch.setattr(
+        "markdown_linker.commands.cli._interactive", lambda: True
+    )
     monkeypatch.setattr("builtins.input", lambda *a: "q")
     before = fingerprint(wiki)
     assert cli(["--root", str(wiki), "--db", str(db(wiki)), "-q"]) == 3

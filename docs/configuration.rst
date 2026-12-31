@@ -1,9 +1,10 @@
 Configuration
 =============
 
-All settings are read by ``src/markdown_linker/settings.py``. ``resolve(cli,
-dotfile, db_config)`` merges the sources, checks the keys and values, and
-returns one dict that ``main.cli`` turns into a ``RunOptions``.
+All settings are read by ``src/markdown_linker/config/settings.py``.
+``resolve(cli, dotfile, db_config)`` merges the sources, checks the keys and
+values, and returns one dict that ``commands/cli.py`` turns into a
+``RunOptions``.
 
 Where a setting comes from
 --------------------------
@@ -137,13 +138,13 @@ resolved against the folder ``.markdown_linker`` is in.
 .. code-block:: bash
 
    # .markdown_linker
-   SQLITE_DB_PATH: .git/backlinks.db
+   SQLITE_DB_PATH: .git/markdown_linker.db
 
    # same, written by the tool
-   markdown_linker config set SQLITE_DB_PATH=.git/backlinks.db
+   markdown_linker config set SQLITE_DB_PATH=.git/markdown_linker.db
 
    # flag
-   markdown_linker --db wiki/.git/backlinks.db
+   markdown_linker --db wiki/.git/markdown_linker.db
 
 ``config set --in-db SQLITE_DB_PATH=x`` is refused with exit code 1, because
 the database can't hold its own location. ``config unset SQLITE_DB_PATH`` is
@@ -456,7 +457,7 @@ In the example wiki, ``/Food/Cookies.md`` links to Cake; after
 Links in code and backlinks sections are left alone (backlinks sections
 always follow titles anyway). Locked pages are not written, with a warning.
 A title that was empty, or is now empty, changes nothing. Code:
-``markdown_linker.titles``.
+``markdown_linker.markdown.edits.titles``.
 
 .. code-block:: bash
 
@@ -689,7 +690,7 @@ Python
 .. code-block:: python
 
    from pathlib import Path
-   from markdown_linker.settings import load_settings, locate
+   from markdown_linker.config.settings import load_settings, locate
 
    dotfile, db_path = locate(None, Path.cwd())     # (--db flag, start folder)
    settings = load_settings({}, dotfile, db_path)  # {KEY: value}, validated

@@ -4,7 +4,7 @@ Dry runs
 ``--dry-run`` does a whole run against an in-memory copy of the database,
 prints what *would* change, and throws the copy away. No page is written.
 The database file isn't touched, and isn't created if it doesn't exist. The
-report code is ``src/markdown_linker/dry_run.py``.
+report code is ``src/markdown_linker/pipeline/dry_run.py``.
 
 Example
 -------
@@ -135,7 +135,7 @@ Python
 
 .. code-block:: python
 
-   from markdown_linker.dry_run import DryRunReport, render
+   from markdown_linker.pipeline.dry_run import DryRunReport, render
    from markdown_linker.main import RunOptions, run
 
    report = DryRunReport()

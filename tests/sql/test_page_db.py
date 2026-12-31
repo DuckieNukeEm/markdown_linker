@@ -177,18 +177,18 @@ def test_pull_backlinks(page_db: PageDB) -> None:
 
 
 # ---------------------------------------------------------------------------
-# weave / strand queries
+# sync_links / deleted-page queries
 # ---------------------------------------------------------------------------
 
 
-def test_pull_weave_rows_returns_links_and_backlinks_with_source_path(
+def test_pull_sync_rows_returns_links_and_backlinks_with_source_path(
     page_db: PageDB,
 ) -> None:
     add_page(page_db, "a", "/a.md")
     add_page(page_db, "b", "/b.md")
     link(page_db, "a", "/b.md")  # A links to B
     link(page_db, "b", "/a.md", backlink=True)  # B's backlinks list A
-    rows = page_db.pull_weave_rows(["a"])
+    rows = page_db.pull_sync_rows(["a"])
     links = [r for r in rows if r["is_backlink"] == 0]
     backs = [r for r in rows if r["is_backlink"] == 1]
     assert [(r["unique_id"], r["source_to_target_link"]) for r in links] == [
@@ -197,18 +197,18 @@ def test_pull_weave_rows_returns_links_and_backlinks_with_source_path(
     assert [(r["unique_id"], r["file_path"]) for r in backs] == [("a", "/b.md")]
 
 
-def test_pull_weave_rows_skips_pages_without_links(page_db: PageDB) -> None:
+def test_pull_sync_rows_skips_pages_without_links(page_db: PageDB) -> None:
     add_page(page_db, "a", "/a.md")
-    assert page_db.pull_weave_rows(["a"]) == []
+    assert page_db.pull_sync_rows(["a"]) == []
 
 
-def test_pull_strand_rows_for_deleted_file(page_db: PageDB) -> None:
+def test_pull_deleted_page_rows_for_deleted_file(page_db: PageDB) -> None:
     add_page(page_db, "d", "/d.md")
     add_page(page_db, "x", "/x.md")
     link(page_db, "d", "/x.md")  # D links to X
     link(page_db, "d", "/y.md", backlink=True)  # D's own backlinks
     link(page_db, "x", "/d.md", backlink=True)  # X's backlinks list D
-    rows = page_db.pull_strand_rows(["/d.md"])
+    rows = page_db.pull_deleted_page_rows(["/d.md"])
     got = {
         (r["file_path"], r["source_to_target_link"], r["is_backlink"])
         for r in rows
@@ -223,7 +223,7 @@ def test_pull_strand_rows_for_deleted_file(page_db: PageDB) -> None:
 def test_queries_with_no_ids_return_empty(page_db: PageDB) -> None:
     add_page(page_db, "a", "/a.md")
     link(page_db, "a", "/b.md")
-    assert page_db.pull_weave_rows([]) == []
+    assert page_db.pull_sync_rows([]) == []
     assert page_db.pull_links([]) == {}
 
 

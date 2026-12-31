@@ -221,7 +221,7 @@ Every option:
 
 .. code-block:: bash
 
-   markdown_linker report --db .git/backlinks.db --json --fail-on broken,case-tags --refresh
+   markdown_linker report --db .git/markdown_linker.db --json --fail-on broken,case-tags --refresh
 
 Full table and sample output: :doc:`maintenance`.
 

@@ -13,16 +13,18 @@ from pathlib import Path
 from typing import Optional
 
 from markdown_linker.book import DuplicateIdError
-from markdown_linker.main import options_from, run, setup_logging
-from markdown_linker.page_type import MissingTypeError
-from markdown_linker.settings import (
-    HELP_TEXT,
+from markdown_linker.commands.logs import setup_logging
+from markdown_linker.config.help_text import HELP_TEXT
+from markdown_linker.config.settings import (
     ROOT_KEY,
     TYPES_KEY,
     SettingsError,
     load_settings,
     locate,
 )
+from markdown_linker.pipeline.page_type import MissingTypeError
+from markdown_linker.pipeline.run import options_from, run
+from markdown_linker.sql import DatabaseError
 from markdown_linker.utils import format_abs_path
 from markdown_linker.utils.paths import wanted_suffixes, wants_html
 
@@ -88,7 +90,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     setup_logging(args.quiet)
     try:
         return _hook()
-    except (SettingsError, subprocess.CalledProcessError) as exc:
+    except (
+        SettingsError,
+        DatabaseError,
+        subprocess.CalledProcessError,
+    ) as exc:
         log.error("%s", exc)
         return 1
     except DuplicateIdError as exc:

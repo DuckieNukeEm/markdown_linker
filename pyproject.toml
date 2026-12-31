@@ -10,7 +10,7 @@ authors = [
 ]
 description = "A simple tool to add links to markdown files."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
@@ -37,15 +37,12 @@ where = ["src"]
 include = ["markdown_linker*", "mdpage*"]
 
 [tool.setuptools.package-data]
-markdown_linker = ["mind_map/*.html", "templates/*.yml"]
+markdown_linker = ["generated/mind_map/*.html", "templates/*.yml"]
 mdpage = ["templates/*.md"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-
-[tool.coverage.run]
-omit = ["src/backlinks/bck/*"]
 
 [tool.black]
 line-length = 80

@@ -26,11 +26,25 @@ def _dict_row(cursor: sqlite3.Cursor, row: tuple) -> Row:
     return {col[0]: value for col, value in zip(cursor.description, row)}
 
 
+class DatabaseError(RuntimeError):
+    """The database file can't be opened or isn't SQLite."""
+
+
+def _open_error(db_path: PathLike, exc: sqlite3.Error) -> DatabaseError:
+    return DatabaseError(f"can't open database {db_path}: {exc}")
+
+
 def connect_read_only(db_path: PathLike) -> sqlite3.Connection:
-    """Open an existing database read-only: never creates or changes it."""
-    return sqlite3.connect(
-        f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
-    )
+    """Open an existing database read-only: never creates or changes it.
+    Raises DatabaseError if it can't be opened or isn't SQLite."""
+    try:
+        conn = sqlite3.connect(
+            f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True
+        )
+        conn.execute("select count(*) from sqlite_master")  # is it SQLite?
+    except sqlite3.Error as exc:
+        raise _open_error(db_path, exc) from exc
+    return conn
 
 
 def placeholders(count: int) -> str:
@@ -42,6 +56,7 @@ class SQLite:
 
     ``in_memory=True`` works on a copy in memory (empty if the file doesn't
     exist yet): for dry runs, so the file is never created or changed.
+    Raises DatabaseError if the file can't be opened or isn't SQLite.
     """
 
     def __init__(self, db_path: PathLike, in_memory: bool = False) -> None:
@@ -49,9 +64,12 @@ class SQLite:
         if not self.path.is_absolute():
             raise ValueError(f"SQLITE_DB_PATH must be absolute: {db_path}")
         self.in_memory = in_memory
-        self.conn = self.connect()
-        self.init_db()
-        self.commit()
+        try:
+            self.conn = self.connect()
+            self.init_db()
+            self.commit()
+        except sqlite3.Error as exc:
+            raise _open_error(db_path, exc) from exc
 
     def __enter__(self) -> SQLite:
         return self

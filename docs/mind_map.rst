@@ -5,15 +5,15 @@ An interactive graph of the wiki inside Wiki.js: pages, the links between
 them, and their tags. It has two halves:
 
 1. **The page.** Every run writes the graph as JSON into one wiki page
-   (``src/markdown_linker/mind_map/mind_map.py``).
+   (``src/markdown_linker/generated/mind_map/mind_map.py``).
 2. **The viewer.** A script pasted into Wiki.js once draws that JSON
-   (``src/markdown_linker/mind_map/wikijs_head.html``). It has to live in
+   (``src/markdown_linker/generated/mind_map/wikijs_head.html``). It has to live in
    Wiki.js because Wiki.js strips ``<script>`` from page content.
 
 Everything is under one subcommand, ``markdown_linker mindmap``: write the
 page now, print the viewer (``--snippet``), or, without Wiki.js, write the
 graph to a file with ``--export``: a standalone HTML viewer, JSON, Graphviz
-or GraphML (see `Export`_). Code: ``src/markdown_linker/mind_map/cli.py``.
+or GraphML (see `Export`_). Code: ``src/markdown_linker/generated/mind_map/cli.py``.
 
 Example
 -------
@@ -255,7 +255,7 @@ Export
 ``markdown_linker mindmap --export [FORMAT]`` writes the graph to a file,
 for use outside Wiki.js. Bare ``--export`` (or ``-e``) means ``html``.
 Options: the table above (``--output``, ``--db``). Code:
-``src/markdown_linker/export.py``.
+``src/markdown_linker/generated/mind_map/export.py``.
 
 .. code-block:: text
 
@@ -279,7 +279,7 @@ Format         What you get
 
 Exit codes, every mode: 0 (written, unchanged, or printed), 1 (no
 database path, the database doesn't exist, or no page location), 2 (bad
-arguments). Python: ``markdown_linker.export.read_graph(db_path)``
+arguments). Python: ``markdown_linker.generated.mind_map.export.read_graph(db_path)``
 and ``render(graph, fmt)``.
 
 Troubleshooting
@@ -298,7 +298,7 @@ Python
 
 .. code-block:: python
 
-   from markdown_linker.mind_map import parse_page, wikijs_snippet
+   from markdown_linker.generated.mind_map import parse_page, wikijs_snippet
 
    graph = parse_page(open("wiki/Mind_Map.md").read())  # {"nodes": [...], ...}
    html = wikijs_snippet()

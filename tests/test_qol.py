@@ -186,7 +186,7 @@ def test_dry_run_does_not_create_db(
 def test_settings_read_from_db_without_config_table(tmp_path: Path) -> None:
     import sqlite3
 
-    from markdown_linker.settings import read_db_config
+    from markdown_linker.config.settings import read_db_config
 
     sqlite3.connect(tmp_path / "x.db").execute(
         "create table t (a)"

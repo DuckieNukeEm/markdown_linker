@@ -5,7 +5,9 @@ Running markdown_linker
 command; the two are the same. It reads pages,
 records their links in the database, and writes a ``# Backlinks`` section
 into every page that something links to. The code is ``run()`` in
-``src/markdown_linker/main.py``; the flags are parsed by ``main.cli``.
+``src/markdown_linker/pipeline/run.py``; the flags are parsed by ``cli()`` in
+``src/markdown_linker/commands/cli.py``. Both are also importable from
+``markdown_linker.main``.
 
 The other commands are on their own pages: ``init`` and ``hook install``
 in :doc:`git_hook`, ``config`` in
@@ -227,7 +229,7 @@ Part                    Meaning
 ``+A backlinks``        backlink lines added across all pages
 ``-R removed``          backlink lines removed
 ``T re-typed``          pages whose ``type:`` was set or changed
-``S skipped``           pages not read because their front matter is broken
+``S skipped``           pages not read: broken front matter, or not UTF-8
 ======================  ====================================================
 
 If any page was skipped, a WARNING follows (shown even with ``-q``):
@@ -237,6 +239,13 @@ If any page was skipped, a WARNING follows (shown even with ``-q``):
    WARNING markdown_linker.book.book: skipping page with invalid front matter: /Cars/chevy.md: while parsing a flow sequence
    ...
    WARNING markdown_linker.main: 1 page(s) skipped (see warnings above)
+
+A file that isn't UTF-8 is skipped the same way, and so are its database
+rows: they are left as they were.
+
+.. code-block:: text
+
+   WARNING markdown_linker.book.book: skipping page that isn't UTF-8: /Cars/honda.md: 'utf-8' codec can't decode byte 0xe9 in position 24: invalid continuation byte
 
 Logs go to stderr. The dry-run report goes to stdout.
 
@@ -303,7 +312,9 @@ Code  Meaning
 ====  =======================================================================
 0     Done (also for ``config`` and ``mindmap``).
 1     Settings error: no database path, a bad value, an unknown or reserved
-      key, or an old ``.backlinks`` file that needs renaming.
+      key, or an old ``.backlinks`` file that needs renaming. Also a
+      database that can't be opened (``can't open database ~/wiki.db: file is
+      not a database``); a missing folder is never created.
 2     Two pages share an ``id`` (nothing was changed), bad arguments, or a
       removed flag.
 3     Pages have no type and there's no terminal to ask (nothing was
@@ -331,16 +342,19 @@ Python
    # written: wiki paths of the pages written (or, with dry_run=True,
    # that would be)
 
-* ``RunOptions`` is a frozen dataclass with one field per run flag:
-  ``markdown_list``, ``validate_database``, ``deleted_list``,
+* ``RunOptions`` is a frozen dataclass with one field per run flag or
+  setting: ``markdown_list``, ``validate_database``, ``deleted_list``,
   ``backlink_file_types``, ``dry_run``, ``change_only``, ``tag_case``,
-  ``page_types``, ``mindmap_page_loc``, ``default_type``, ``type_check``.
+  ``page_types``, ``mindmap_page_loc``, ``default_type``, ``type_check``,
+  ``propagate_titles``, ``backlink_context``, ``backlink_group_by_type``,
+  ``tag_pages_dir``.
   ``markdown_list`` and ``deleted_list`` take wiki paths, or absolute
   file paths under the root.
 * ``main.options_from(settings, **flags)`` builds one from resolved
   settings (``settings.load_settings``), then applies ``flags``.
 * ``run`` raises ``DuplicateIdError`` (exit 2) and ``MissingTypeError``
-  (exit 3) before changing anything.
+  (exit 3) before changing anything, and ``markdown_linker.sql.DatabaseError``
+  (exit 1) if the database can't be opened.
 * Called from Python, ``run`` never prompts. With ``type_check=True`` and
   no ``default_type``, untyped pages raise ``MissingTypeError`` unless you
   pass ``ask=`` (a function that returns a type or None per page).
